@@ -273,7 +273,7 @@ async function main() {
       args: [new URL('../dist/server.js', import.meta.url).pathname],
       env: {
         IOTER_QA_BASE_URL: BASE,
-        IOTER_QA_IDENTITY: 'ioter_taller_qa',
+        IOTER_QA_IDENTITY: process.env.IOTER_QA_IDENTITY,
         IOTER_QA_USER_EMAIL: process.env.IOTER_QA_USER_EMAIL,
         IOTER_QA_USER_PASSWORD: 'password-incorrecta-definitivamente',
       },

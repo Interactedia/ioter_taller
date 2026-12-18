@@ -1,19 +1,36 @@
-# IOTER QA MCP (M01)
+# IOTER QA MCP (M02)
 
-Servidor MCP local (stdio) que permite a clientes MCP consultar información real del backend IOTER mediante REST, con aislamiento QA y cuenta VIEWER de solo lectura.
+Servidor MCP local (stdio) que permite a clientes MCP consultar y —de forma controlada— crear información real del backend IOTER mediante REST, con aislamiento QA verificado y sesiones separadas por rol.
 
-## Requisitos
+## Requisitos de aislamiento QA (M02-R01)
 
-- Node.js >= 22.
-- Backend IOTER levantado contra la base QA exclusiva (`ioter_taller_qa`), puerto QA (p. ej. 3311).
+Antes de habilitar escritura, la infraestructura QA debe cumplir:
 
-## Instalación
+- **PostgreSQL**: identidad de ejecución QA dedicada (p. ej. `ioter_qa_runtime`) sobre una base QA propia (p. ej. `ioter_taller_qa_r01`), sin superusuario, sin `CREATEROLE`/`CREATEDB`, sin membresías de otros roles y sin privilegios en bases productivas. Credenciales administrativas/migración (`ioter_qa_app`) separadas de las de ejecución.
+- **MinIO**: identidad de aplicación QA (no root) con política restringida exclusivamente al bucket QA; sin permisos de creación de buckets ni administración.
+- **Backend QA**: configuración local con las credenciales dedicadas anteriores y `QA_ENV` distintivo que `/health/ready` reporta como `qaEnv`.
+
+## Verificación reproducible del aislamiento
+
+Con el backend QA levantado y `mc` configurado con el alias del servidor MinIO:
 
 ```bash
-cd mcp
-npm install
-cp .env.example .env   # editar credenciales; no versionar .env
-npm run build
+# psql y mc disponibles; credenciales solo en el entorno local
+IOTER_QA_DB_NAME=ioter_taller_qa_r01 \
+IOTER_QA_DB_USER=ioter_qa_runtime \
+IOTER_QA_DB_PASSWORD=... \
+IOTER_QA_DB_PROD_NAME=ioter_taller \
+IOTER_QA_MC_ALIAS=localqa \
+node qa/isolation-check.mjs
+```
+
+Verifica identidad efectiva PostgreSQL, flags del rol, ausencia de membresías, denegación de DDL en QA, ausencia de privilegios efectivos en la base productiva y restricción MinIO al bucket QA. **No habilitar escritura si este check no pasa.**
+
+## QA funcional
+
+```bash
+npm run qa        # smoke M01 (lectura, 10 escenarios)
+node qa/m02.mjs   # M02: escritura controlada, financiero, negativos, persistencia
 ```
 
 ## Configuración
@@ -22,61 +39,43 @@ npm run build
 |---|---|
 | `IOTER_QA_BASE_URL` | URL fija del backend QA (el destino no es controlado por la IA). |
 | `IOTER_QA_IDENTITY` | Identidad QA que el backend debe reportar en `/health/ready` (`qaEnv`). |
-| `IOTER_QA_USER_EMAIL` / `IOTER_QA_USER_PASSWORD` | Cuenta VIEWER dedicada de QA. |
+| `IOTER_QA_USER_EMAIL` / `IOTER_QA_USER_PASSWORD` | Cuenta VIEWER dedicada de QA (lectura). |
+| `IOTER_QA_WRITE_ENABLED` | `false` por defecto. `true` habilita herramientas de mutación y financieras. |
+| `IOTER_QA_WRITE_EMAIL` / `IOTER_QA_WRITE_PASSWORD` | Cuenta de escritura QA dedicada (ADMIN o FINANCE). Solo requeridas si `IOTER_QA_WRITE_ENABLED=true`. |
 | `IOTER_QA_TIMEOUT_MS` | Timeout finito de REST (1000–60000 ms). |
 | `IOTER_QA_ENV_NAME` | Nombre de entorno expuesto por `get_environment`. |
 
-## Conexión de cliente MCP local
+## Activación segura de escritura
 
-Ejemplo de configuración (claude/opencode style):
+1. Ejecutar `qa/isolation-check.mjs` y confirmar 8/8 PASS.
+2. Habilitar `IOTER_QA_WRITE_ENABLED=true` **solo en la configuración del proceso MCP** (nunca desde el cliente MCP).
+3. Usar credenciales de la cuenta de escritura QA dedicada; nunca productivas.
 
-```json
-{
-  "mcpServers": {
-    "ioter-qa": {
-      "command": "node",
-      "args": ["/ruta/al/repo/mcp/dist/server.js"],
-      "env": { "IOTER_QA_BASE_URL": "http://127.0.0.1:3311", "IOTER_QA_IDENTITY": "ioter_taller_qa", "IOTER_QA_USER_EMAIL": "viewer@ioter.mx", "IOTER_QA_USER_PASSWORD": "..." }
-    }
-  }
-}
-```
-
-Logs operativos por stderr; stdout reservado al protocolo MCP.
+Con `IOTER_QA_WRITE_ENABLED=false` (por defecto), `create_customer`, `create_project` y `get_financial_summary` no se registran ni se anuncian; el modo de solo lectura de M01 permanece intacto.
 
 ## Herramientas
 
-| Herramienta | Descripción |
-|---|---|
-| `get_environment` | Identidad del entorno, backend autorizado, versión MCP, aislamiento verificado. |
-| `get_backend_health` | Estado real de `/health/live` y `/health/ready` con HTTP y duración. |
-| `list_projects` | Listado paginado de proyectos (filtros `page`, `limit`, `q`). |
-| `get_project` | Detalle de proyecto por UUID; error explícito si no existe. |
-
-Todas de solo lectura. Sin tokens, secretos ni datos financieros restringidos en las respuestas.
+| Herramienta | Escritura | Descripción |
+|---|---|---|
+| `get_environment` | no | Identidad del entorno, backend autorizado, versión MCP, aislamiento verificado. |
+| `get_backend_health` | no | Estado real de `/health/live` y `/health/ready` con HTTP y duración. |
+| `list_projects` / `get_project` | no | Proyectos; sin datos financieros restringidos. |
+| `list_customers` / `get_customer` | no | Catálogo y detalle de clientes. |
+| `create_customer` | sí | POST `/customers` con identidad de escritura; sin reintentos ante timeout ambiguo. |
+| `create_project` | sí | POST `/projects`; folio y estado generados por el backend. |
+| `get_financial_summary` | no* | GET `/projects/:id/financial-summary`; exige identidad con `projects:financial` (indisponible sin escritura habilitada). |
 
 ## Environment Guard
-
-Antes de habilitar herramientas, el servidor verifica:
 
 1. URL destino fija por configuración del proceso (host y puerto autorizados; solicitudes con `redirect: 'error'`).
 2. `/health/ready` real del backend responde `ready` con base de datos activa.
 3. El backend reporta `qaEnv` igual a `IOTER_QA_IDENTITY` declarada en configuración.
 
-Si alguna verificación falla, el servidor no habilita operaciones.
-
-## QA funcional
-
-Requiere el backend QA corriendo en la URL configurada:
-
-```bash
-npm run qa
-```
-
-Ejecuta los escenarios A–H del packet con un cliente MCP real por stdio.
+`qaEnv` es comprobación de identidad del backend, **no** prueba de aislamiento PostgreSQL/MinIO; esa prueba es `qa/isolation-check.mjs`.
 
 ## Seguridad
 
-- Cuenta VIEWER QA exclusiva; token solo en memoria del proceso.
-- Sin SQL arbitrario, sin comandos, sin acceso a archivos ni a PostgreSQL directo.
-- Prohibido apuntar a producción: destino fijo + identidad verificable.
+- Sesiones VIEWER (lectura) y de escritura separadas; tokens solo en memoria del proceso; nunca impresos ni devueltos.
+- Sin SQL arbitrario, sin comandos, sin acceso directo a PostgreSQL o MinIO.
+- POST sin reintentos automáticos ante timeout ambiguo: resultado indeterminado reportado.
+- Prohibido apuntar a producción: destino fijo + identidad verificable + aislamiento de dependencias verificado.
