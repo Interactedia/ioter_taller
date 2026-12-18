@@ -31,7 +31,9 @@ async function main(): Promise<void> {
     { capabilities: { tools: {} } },
   );
   const api = new ApiClient(config);
-  registerTools(server, api, config);
+  // Con escritura deshabilitada (por defecto) las herramientas de mutacion y
+  // de datos financieros no se registran ni se anuncian al cliente (SEC-04).
+  registerTools(server, api, config, { writeEnabled: config.writeEnabled });
 
   await server.connect(new StdioServerTransport());
   log('Servidor MCP conectado por stdio.');

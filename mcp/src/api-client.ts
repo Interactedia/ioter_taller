@@ -54,17 +54,21 @@ const API_PREFIX = '/api/v1';
 export class ApiClient {
   private token: string | null = null;
   private loginPromise: Promise<void> | null = null;
+  private writeToken: string | null = null;
+  private writeLoginPromise: Promise<void> | null = null;
 
   constructor(private readonly config: McpConfig) {}
 
   /** Login REST; el token vive solo en memoria de este proceso. */
-  private async login(): Promise<void> {
+  private async login(identity?: { email: string; password: string }): Promise<void> {
+    const email = identity?.email ?? this.config.loginEmail;
+    const password = identity?.password ?? this.config.loginPassword;
     const url = new URL(`${API_PREFIX}/auth/login`, this.config.baseUrl);
     assertAllowedUrl(url, this.config);
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: this.config.loginEmail, password: this.config.loginPassword }),
+      body: JSON.stringify({ email, password }),
       redirect: 'error',
       signal: AbortSignal.timeout(this.config.timeoutMs),
     });
@@ -89,6 +93,28 @@ export class ApiClient {
     this.token = body.token;
   }
 
+  private async loginWrite(): Promise<void> {
+    if (!this.config.writeEnabled || !this.config.writeEmail || !this.config.writePassword) {
+      throw new ApiCallError({
+        kind: 'forbidden',
+        message: 'Escritura deshabilitada: no hay identidad de escritura configurada en el proceso.',
+      });
+    }
+    await this.login({ email: this.config.writeEmail, password: this.config.writePassword });
+    this.writeToken = this.token;
+  }
+
+  private async ensureWriteSession(): Promise<string> {
+    if (this.writeToken === null) {
+      this.writeLoginPromise ??= this.loginWrite().finally(() => {
+        this.writeLoginPromise = null;
+      });
+      await this.writeLoginPromise;
+    }
+    return this.writeToken as string;
+  }
+
+  /** Sesion de lectura (VIEWER), separada de la de escritura. */
   private async ensureSession(): Promise<string> {
     if (this.token === null) {
       this.loginPromise ??= this.login().finally(() => {
@@ -99,19 +125,26 @@ export class ApiClient {
     return this.token as string;
   }
 
-  /** Solicitud GET autenticada con relogin automatico ante 401. */
-  async getJson(path: string, searchParams?: Record<string, string>): Promise<unknown> {
+  /**
+   * Solicitud GET autenticada con relogin automatico ante 401.
+   * writeIdentity=true usa la sesion de escritura (ADMIN/FINANCE QA dedicada).
+   */
+  private async authenticatedRequest(
+    path: string,
+    init: { method: string; body?: string },
+    opts?: { writeIdentity?: boolean },
+  ): Promise<Response> {
     const attempt = async (): Promise<Response> => {
-      const token = await this.ensureSession();
+      const token = opts?.writeIdentity ? await this.ensureWriteSession() : await this.ensureSession();
       const url = new URL(`${API_PREFIX}${path}`, this.config.baseUrl);
       assertAllowedUrl(url, this.config);
-      if (searchParams) {
-        for (const [key, value] of Object.entries(searchParams)) {
-          url.searchParams.set(key, value);
-        }
-      }
       return fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        method: init.method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: init.body,
         redirect: 'error',
         signal: AbortSignal.timeout(this.config.timeoutMs),
       });
@@ -122,13 +155,68 @@ export class ApiClient {
       response = await attempt();
       if (response.status === 401) {
         // Sesion expirada o revocada: reautenticar una sola vez.
-        this.token = null;
+        if (opts?.writeIdentity) {
+          this.writeToken = null;
+        } else {
+          this.token = null;
+        }
         response = await attempt();
       }
     } catch (error) {
       throw this.wrapNetworkError(error);
     }
+    return response;
+  }
 
+  async getJson(path: string, searchParams?: Record<string, string>): Promise<unknown> {
+    const response = await this.authenticatedRequest(this.pathWithQuery(path, searchParams), {
+      method: 'GET',
+    });
+    return this.parseResponse(response);
+  }
+
+  /** GET con la identidad de escritura (para endpoints que exigen permisos financieros). */
+  async getJsonPrivileged(path: string): Promise<unknown> {
+    const response = await this.authenticatedRequest(path, { method: 'GET' }, { writeIdentity: true });
+    return this.parseResponse(response);
+  }
+
+  private pathWithQuery(path: string, searchParams?: Record<string, string>): string {
+    if (!searchParams) {
+      return path;
+    }
+    const url = new URL(`${API_PREFIX}${path}`, this.config.baseUrl);
+    for (const [key, value] of Object.entries(searchParams)) {
+      url.searchParams.set(key, value);
+    }
+    // Devuelve solo la ruta relativa + query; API_PREFIX se antepone en authenticatedRequest.
+    return path + url.search;
+  }
+
+  /**
+   * POST autenticado con la identidad de escritura.
+   * Sin reintentos automaticos: ante timeout u otro error de red ambiguo se
+   * reporta resultado indeterminado y no se repite la operacion (MCP-SEC).
+   */
+  async postJson(path: string, body: unknown): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.authenticatedRequest(path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }, { writeIdentity: true });
+    } catch (error) {
+      if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
+        throw new ApiCallError({
+          kind: error.kind,
+          message:
+            'Resultado indeterminado: la solicitud no obtuvo confirmacion del backend. ' +
+            'No se reintenta automaticamente; verifique mediante lectura si la operacion se completo antes de repetirla.',
+          httpStatus: error.httpStatus,
+        });
+      }
+      throw error;
+    }
     return this.parseResponse(response);
   }
 

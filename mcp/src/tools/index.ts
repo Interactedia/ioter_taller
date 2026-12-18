@@ -64,10 +64,15 @@ function errorResult(error: unknown): {
   };
 }
 
+export interface RegisterOptions {
+  writeEnabled: boolean;
+}
+
 export function registerTools(
   server: McpServer,
   api: ApiClient,
   config: McpConfig,
+  opts: RegisterOptions,
 ): void {
   server.registerTool(
     'get_environment',
@@ -192,4 +197,177 @@ export function registerTools(
       }
     },
   );
+
+  server.registerTool(
+    'list_customers',
+    {
+      title: 'Listar clientes',
+      description:
+        'Lista clientes del backend QA mediante REST (GET /customers). Solo lectura. Rol requerido: cualquiera autenticado (CustomersRead). ' +
+        'Errores: auth_failed, forbidden, backend_unreachable, timeout.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        page: z.number().int().min(1).optional().describe('Pagina (>=1).'),
+        limit: z.number().int().min(1).max(100).optional().describe('Registros por pagina (1-100).'),
+        q: z.string().max(320).optional().describe('Filtro por nombre.'),
+      },
+    },
+    async ({ page, limit, q }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (page !== undefined) params['page'] = String(page);
+        if (limit !== undefined) params['limit'] = String(limit);
+        if (q !== undefined && q.length > 0) params['q'] = q;
+        const body = await api.getJson('/customers', params);
+        return textResult(body);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_customer',
+    {
+      title: 'Obtener cliente',
+      description:
+        'Obtiene un cliente por UUID mediante REST (GET /customers/:id). Solo lectura. Rol requerido: cualquiera autenticado. ' +
+        'Errores: not_found si no existe, invalid_params por UUID invalido.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        customerId: z.string().uuid().describe('UUID del cliente.'),
+      },
+    },
+    async ({ customerId }) => {
+      try {
+        const customer = await api.getJson(`/customers/${customerId}`);
+        return textResult(customer);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+  server.registerTool(
+    'create_customer',
+    {
+      title: 'Crear cliente',
+      description:
+        'Crea un cliente mediante REST (POST /customers) usando la identidad de escritura dedicada. MODIFICA DATOS. ' +
+        'Solo disponible si la escritura fue habilitada en la configuracion del proceso (IOTER_QA_WRITE_ENABLED=true). ' +
+        'Rol requerido: CustomersWrite (ADMIN o FINANCE). Contrato: name obligatorio (1-200), email/phone/address/notes opcionales. ' +
+        'Errores: forbidden si escritura deshabilitada o rechazo 403, invalid_params, timeout indeterminado (no se reintenta).',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: {
+        name: z.string().min(1).max(200).describe('Nombre del cliente (obligatorio, 1-200).'),
+        email: z.string().max(320).optional().describe('Email valido (opcional).'),
+        phone: z.string().max(50).optional().describe('Telefono (opcional).'),
+        address: z.string().max(500).optional().describe('Direccion (opcional).'),
+        notes: z.string().optional().describe('Notas (opcional).'),
+      },
+    },
+    async ({ name, email, phone, address, notes }) => {
+      if (!config.writeEnabled) {
+        return errorResult(
+          new ApiCallError({
+            kind: 'forbidden',
+            message: 'Escritura deshabilitada: las herramientas de mutacion no estan habilitadas en este proceso.',
+          }),
+        );
+      }
+      try {
+        const customer = await api.postJson('/customers', { name, email, phone, address, notes });
+        return textResult(customer);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+  }
+
+  if (opts.writeEnabled) {
+  server.registerTool(
+    'create_project',
+    {
+      title: 'Crear proyecto',
+      description:
+        'Crea un proyecto mediante REST (POST /projects) usando la identidad de escritura dedicada. MODIFICA DATOS. ' +
+        'Solo disponible si la escritura fue habilitada en la configuracion del proceso. Rol requerido: ProjectsCreate (ADMIN o FINANCE). ' +
+        'El folio lo genera el backend; el estado inicial es DRAFT; importes como strings decimales no negativos. ' +
+        'Errores: forbidden, not_found si customerId inexistente, invalid_params, timeout indeterminado (no se reintenta).',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: {
+        customerId: z.string().uuid().describe('UUID del cliente existente al que pertenece el proyecto.'),
+        name: z.string().min(1).max(200).describe('Nombre del proyecto (1-200).'),
+        saleAmount: z.string().regex(/^\d+(\.\d{1,2})?$/).describe('Venta neta, string decimal no negativo.'),
+        saleTax: z.string().regex(/^\d+(\.\d{1,2})?$/).describe('IVA de venta, string decimal no negativo.'),
+        budgetAmount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().describe('Presupuesto (opcional).'),
+        remainingCostEstimate: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().describe('Estimacion de costo restante (opcional).'),
+        startDate: z.string().optional().describe('Fecha de inicio ISO (opcional).'),
+        dueDate: z.string().optional().describe('Fecha limite ISO (opcional).'),
+        description: z.string().optional().describe('Descripcion (opcional).'),
+      },
+    },
+    async ({ customerId, name, saleAmount, saleTax, budgetAmount, remainingCostEstimate, startDate, dueDate, description }) => {
+      if (!config.writeEnabled) {
+        return errorResult(
+          new ApiCallError({
+            kind: 'forbidden',
+            message: 'Escritura deshabilitada: las herramientas de mutacion no estan habilitadas en este proceso.',
+          }),
+        );
+      }
+      try {
+        const project = await api.postJson('/projects', {
+          customerId,
+          name,
+          saleAmount,
+          saleTax,
+          budgetAmount,
+          remainingCostEstimate,
+          startDate,
+          dueDate,
+          description,
+        });
+        return textResult(project);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+  }
+
+  if (opts.writeEnabled) {
+  server.registerTool(
+    'get_financial_summary',
+    {
+      title: 'Resumen financiero',
+      description:
+        'Obtiene el resumen financiero consolidado de un proyecto mediante REST (GET /projects/:id/financial-summary, U07). Solo lectura pero con datos financieros: exige identidad con permiso ProjectsFinancial (ADMIN/FINANCE); se rechaza bajo identidad VIEWER. ' +
+        'Errores: forbidden bajo VIEWER o sin permiso, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+      },
+    },
+    async ({ projectId }) => {
+      if (!config.writeEnabled) {
+        return errorResult(
+          new ApiCallError({
+            kind: 'forbidden',
+            message:
+              'Indisponible: esta herramienta expone importes y exige identidad con permiso projects:financial; habilitela con escritura en el proceso.',
+          }),
+        );
+      }
+      try {
+        const summary = await api.getJsonPrivileged(`/projects/${projectId}/financial-summary`);
+        return textResult(summary);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+  }
 }

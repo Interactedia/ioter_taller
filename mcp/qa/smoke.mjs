@@ -119,7 +119,16 @@ async function main() {
     await session.client.connect(session.transport);
     const tools = await session.client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['get_backend_health', 'get_environment', 'get_project', 'list_projects']);
+    // M02: se anuncian tambien las herramientas de lectura de clientes y, si
+    // IOTER_QA_WRITE_ENABLED=true, las de escritura; las de mutacion NUNCA
+    // aparecen con escritura deshabilitada (SEC-04).
+    const mutationTools = names.filter((n) =>
+      ['create_customer', 'create_project', 'get_financial_summary'].includes(n),
+    );
+    assert.deepEqual(mutationTools, [], 'herramientas de mutacion visibles sin escritura habilitada');
+    for (const n of ['get_backend_health', 'get_environment', 'get_project', 'list_projects', 'list_customers', 'get_customer']) {
+      assert.ok(names.includes(n), `falta herramienta de lectura: ${n}`);
+    }
   });
 
   // --- ESCENARIO B: get_backend_health real ---
