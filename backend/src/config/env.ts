@@ -2,6 +2,9 @@ export type AppEnv = {
   nodeEnv: 'development' | 'production' | 'test';
   port: number;
   databaseUrl: string;
+  // Identidad declarada del entorno; el backend QA la reporta en /health/ready (qaEnv)
+  // para que consumidores externos (p. ej. MCP QA, ADR-12 9.1) verifiquen el destino.
+  qaEnv: string;
   swaggerEnabled: boolean;
   corsOrigins: string[];
   timezone: string;
@@ -33,6 +36,7 @@ export function loadEnv(): AppEnv {
     nodeEnv,
     port,
     databaseUrl: required('DATABASE_URL'),
+    qaEnv: process.env.QA_ENV?.trim() ?? '',
     // ponytail: Swagger se deshabilita en produccion (ADR-08); en desarrollo se puede apagar sin tocar codigo.
     swaggerEnabled: nodeEnv !== 'production' && process.env.SWAGGER_ENABLED !== 'false',
     corsOrigins: (process.env.CORS_ORIGINS ?? '')
