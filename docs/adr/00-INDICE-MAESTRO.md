@@ -15,5 +15,6 @@ Estado: APROBADO DOCUMENTALMENTE. 2026-12-15.
 | [ADR-09-QA](ADR-09-QA.md) | 1.1.0 | APROBADO |
 | [ADR-10-ROADMAP](ADR-10-ROADMAP.md) | 1.0.0 | APROBADO |
 | [ADR-11-ACEPTACION](ADR-11-ACEPTACION.md) | 1.0.0 | APROBADO |
+| [ADR-12-MCP-QA](ADR-12-MCP-QA.md) | 1.0.0 | APROBADO |
 
 [Decisiones transversales](DECISIONES-CIERRE.md). Fuente de verdad: ADR individuales; consolidado generado con python3 consolidar.py. Inicio por U01, sin frontend, instalación nativa, QA HTTP real. Aprobación documental no equivale a backend implementado.
