@@ -1,0 +1,16 @@
+# Respaldos locales (no versionar)
+.backups/
+
+# Dependencias y builds
+node_modules/
+dist/
+
+# Entorno local con secretos
+.env
+.env.local
+.env.*.local
+
+# Logs y residuos
+*.log
+.DS_Store
+Thumbs.db
