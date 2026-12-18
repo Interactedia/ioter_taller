@@ -2,6 +2,27 @@
 
 Servidor MCP local (stdio) que permite a clientes MCP consultar y —de forma controlada— crear información real del backend IOTER mediante REST, con aislamiento QA verificado y sesiones separadas por rol.
 
+## PostgreSQL QA independiente (M02-R02)
+
+La instancia QA es PostgreSQL 16 **nativa e independiente** del clúster productivo:
+
+- Puerto: `5434` (configurable con `IOTER_QA_PGPORT`).
+- Directorio de datos: `~/qa-pg-data` (configurable con `IOTER_QA_PGDATA`); initdb con superusuario propio `ioter_qa_admin`.
+- Solo escucha en `127.0.0.1`; contiene únicamente `ioter_taller_qa` (sin bases productivas).
+- Identidades separadas: `ioter_qa_app` (migraciones, owner) e `ioter_qa_runtime` (ejecución backend, solo DML, sin superusuario/createrole/createdb ni membresías).
+
+## Arranque y apagado del stack QA
+
+```bash
+# arranque (instancia + backend QA); credenciales por entorno, nunca versionadas
+IOTER_QA_INSTANCE_SUPER=... IOTER_QA_DB_RUN_PASSWORD=... \
+IOTER_QA_MINIO_ACCESS_KEY=... IOTER_QA_MINIO_SECRET_KEY=... \
+backend/scripts/qa-stack.sh start
+
+backend/scripts/qa-stack.sh status   # estado de instancia y backend
+backend/scripts/qa-stack.sh stop     # apagado
+```
+
 ## Requisitos de aislamiento QA (M02-R01)
 
 Antes de habilitar escritura, la infraestructura QA debe cumplir:
@@ -47,9 +68,10 @@ node qa/m02.mjs   # M02: escritura controlada, financiero, negativos, persistenc
 
 ## Activación segura de escritura
 
-1. Ejecutar `qa/isolation-check.mjs` y confirmar 8/8 PASS.
-2. Habilitar `IOTER_QA_WRITE_ENABLED=true` **solo en la configuración del proceso MCP** (nunca desde el cliente MCP).
-3. Usar credenciales de la cuenta de escritura QA dedicada; nunca productivas.
+1. Asegurar el stack QA levantado (`backend/scripts/qa-stack.sh start`) y el checker `qa/isolation-check.mjs` en 8/8 PASS.
+2. Habilitar `IOTER_QA_WRITE_ENABLED=true` **solo en la configuración del proceso MCP** (nunca desde el cliente MCP), junto con `IOTER_QA_DB_RUN_USER`/`IOTER_QA_DB_RUN_PASSWORD` y `IOTER_QA_MC_ALIAS` del entorno QA.
+3. El servidor ejecuta el **Write Guard** al arrancar: verifica identidad runtime efectiva, base QA, flags del rol, denegación de DDL, ausencia de bases productivas en la instancia y restricción MinIO al bucket QA. Si algo falla, las herramientas de mutación no se registran y el error se reporta por stderr. `IOTER_QA_WRITE_ENABLED=true` por sí sola **no habilita escritura**.
+4. Usar credenciales de la cuenta de escritura QA dedicada; nunca productivas. La IA no puede pasar credenciales ni parámetros al Write Guard: todo se toma del entorno del proceso.
 
 Con `IOTER_QA_WRITE_ENABLED=false` (por defecto), `create_customer`, `create_project` y `get_financial_summary` no se registran ni se anuncian; el modo de solo lectura de M01 permanece intacto.
 

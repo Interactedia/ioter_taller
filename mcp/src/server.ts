@@ -9,6 +9,7 @@ import { loadConfig } from './config.js';
 import { verifyEnvironment } from './environment-guard.js';
 import { ApiClient } from './api-client.js';
 import { registerTools } from './tools/index.js';
+import { loadWriteGuardEnv, verifyWriteIsolation } from './write-guard.js';
 
 function log(message: string): void {
   process.stderr.write(`[ioter-qa-mcp] ${message}\n`);
@@ -31,9 +32,31 @@ async function main(): Promise<void> {
     { capabilities: { tools: {} } },
   );
   const api = new ApiClient(config);
-  // Con escritura deshabilitada (por defecto) las herramientas de mutacion y
-  // de datos financieros no se registran ni se anuncian al cliente (SEC-04).
-  registerTools(server, api, config, { writeEnabled: config.writeEnabled });
+  // Write Guard (M02-R02): IOTER_QA_WRITE_ENABLED=true NO es suficiente. La
+  // escritura exige verificacion real de aislamiento de dependencias contra
+  // el entorno efectivo del proceso (instancia PostgreSQL QA independiente y
+  // MinIO restringido). Si falla, las herramientas de mutacion no se
+  // registran y se informa el error explicito.
+  let writeEnabled = config.writeEnabled;
+  if (writeEnabled) {
+    const guardEnv = loadWriteGuardEnv();
+    if (guardEnv === null) {
+      log('Escritura bloqueada: faltan IOTER_QA_DB_RUN_USER/IOTER_QA_DB_RUN_PASSWORD para verificar el aislamiento.');
+      writeEnabled = false;
+    } else {
+      const guard = verifyWriteIsolation(guardEnv);
+      if (!guard.ok) {
+        log(`Escritura bloqueada: ${guard.detail}`);
+        writeEnabled = false;
+      } else {
+        log('Aislamiento de escritura verificado: instancia PostgreSQL QA independiente y MinIO restringido.');
+      }
+    }
+  }
+  // Con escritura deshabilitada (por defecto o por guard fallido) las
+  // herramientas de mutacion y de datos financieros no se registran ni se
+  // anuncian al cliente (SEC-04).
+  registerTools(server, api, config, { writeEnabled });
 
   await server.connect(new StdioServerTransport());
   log('Servidor MCP conectado por stdio.');

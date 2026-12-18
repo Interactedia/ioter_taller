@@ -50,6 +50,15 @@ function serverEnv(extra = {}) {
     IOTER_QA_WRITE_EMAIL: WRITE_EMAIL,
     IOTER_QA_WRITE_PASSWORD: WRITE_PASSWORD,
     IOTER_QA_WRITE_ENABLED: 'true',
+    // Write Guard (M02-R02): verificacion de aislamiento vinculada al entorno
+    IOTER_QA_DB_HOST: process.env.IOTER_QA_DB_HOST ?? '127.0.0.1',
+    IOTER_QA_DB_PORT: process.env.IOTER_QA_DB_PORT ?? '5434',
+    IOTER_QA_DB_NAME: process.env.IOTER_QA_DB_NAME ?? 'ioter_taller_qa',
+    IOTER_QA_DB_RUN_USER: process.env.IOTER_QA_DB_RUN_USER,
+    IOTER_QA_DB_RUN_PASSWORD: process.env.IOTER_QA_DB_RUN_PASSWORD,
+    IOTER_QA_DB_PROD_NAMES: process.env.IOTER_QA_DB_PROD_NAMES ?? 'ioter_taller,ioter_crm',
+    IOTER_QA_MC_ALIAS: process.env.IOTER_QA_MC_ALIAS,
+    IOTER_QA_MINIO_BUCKET: process.env.IOTER_QA_MINIO_BUCKET ?? 'ioter-taller-qa',
     PATH: process.env.PATH,
     ...extra,
   };
