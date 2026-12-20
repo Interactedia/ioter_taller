@@ -2,7 +2,8 @@ import { z } from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ApiClient } from '../api-client.js';
 import { ApiCallError } from '../api-client.js';
-import type { McpConfig } from '../config.js';
+import type { McpConfig, QaRole } from '../config.js';
+import { QA_ROLES } from '../config.js';
 import { verifyEnvironment } from '../environment-guard.js';
 
 /**
@@ -66,6 +67,20 @@ function errorResult(error: unknown): {
 
 export interface RegisterOptions {
   writeEnabled: boolean;
+}
+
+/** Parametro opcional de seleccion de identidad: enum cerrado, sin valores libres. */
+const roleParam = z
+  .enum(QA_ROLES)
+  .optional()
+  .describe(
+    'Identidad QA con la que ejecutar la operacion (ADMIN | FINANCE | SUPERVISOR | VIEWER). ' +
+      'Por defecto VIEWER para lecturas. Cada rol corresponde a una cuenta QA dedicada verificada con GET /auth/me; ' +
+      'el backend conserva la decision final de autorizacion (ADR-03).',
+  );
+
+function resolveRole(role: QaRole | undefined, fallback: QaRole = 'VIEWER'): QaRole {
+  return role ?? fallback;
 }
 
 export function registerTools(
@@ -148,15 +163,16 @@ export function registerTools(
         page: z.number().int().min(1).optional().describe('Pagina (>=1).'),
         limit: z.number().int().min(1).max(100).optional().describe('Registros por pagina (1-100).'),
         q: z.string().max(320).optional().describe('Filtro por nombre o folio.'),
+        role: roleParam,
       },
     },
-    async ({ page, limit, q }) => {
+    async ({ page, limit, q, role }) => {
       try {
         const params: Record<string, string> = {};
         if (page !== undefined) params['page'] = String(page);
         if (limit !== undefined) params['limit'] = String(limit);
         if (q !== undefined && q.length > 0) params['q'] = q;
-        const body = (await api.getJson('/projects', params)) as {
+        const body = (await api.getJson(resolveRole(role), '/projects', params)) as {
           items: ProjectItem[];
           page: number;
           limit: number;
@@ -186,11 +202,12 @@ export function registerTools(
         'Obtiene un proyecto por UUID mediante REST. Devuelve solo informacion autorizada para VIEWER; error explicito si no existe.',
       inputSchema: {
         projectId: z.string().uuid().describe('UUID del proyecto.'),
+        role: roleParam,
       },
     },
-    async ({ projectId }) => {
+    async ({ projectId, role }) => {
       try {
-        const project = await api.getJson(`/projects/${projectId}`);
+        const project = await api.getJson(resolveRole(role), `/projects/${projectId}`);
         return textResult(project);
       } catch (error) {
         return errorResult(error);
@@ -210,15 +227,16 @@ export function registerTools(
         page: z.number().int().min(1).optional().describe('Pagina (>=1).'),
         limit: z.number().int().min(1).max(100).optional().describe('Registros por pagina (1-100).'),
         q: z.string().max(320).optional().describe('Filtro por nombre.'),
+        role: roleParam,
       },
     },
-    async ({ page, limit, q }) => {
+    async ({ page, limit, q, role }) => {
       try {
         const params: Record<string, string> = {};
         if (page !== undefined) params['page'] = String(page);
         if (limit !== undefined) params['limit'] = String(limit);
         if (q !== undefined && q.length > 0) params['q'] = q;
-        const body = await api.getJson('/customers', params);
+        const body = await api.getJson(resolveRole(role), '/customers', params);
         return textResult(body);
       } catch (error) {
         return errorResult(error);
@@ -236,11 +254,12 @@ export function registerTools(
       annotations: { readOnlyHint: true, openWorldHint: false },
       inputSchema: {
         customerId: z.string().uuid().describe('UUID del cliente.'),
+        role: roleParam,
       },
     },
-    async ({ customerId }) => {
+    async ({ customerId, role }) => {
       try {
-        const customer = await api.getJson(`/customers/${customerId}`);
+        const customer = await api.getJson(resolveRole(role), `/customers/${customerId}`);
         return textResult(customer);
       } catch (error) {
         return errorResult(error);
@@ -265,9 +284,10 @@ export function registerTools(
         phone: z.string().max(50).optional().describe('Telefono (opcional).'),
         address: z.string().max(500).optional().describe('Direccion (opcional).'),
         notes: z.string().optional().describe('Notas (opcional).'),
+        role: roleParam,
       },
     },
-    async ({ name, email, phone, address, notes }) => {
+    async ({ name, email, phone, address, notes, role }) => {
       if (!config.writeEnabled) {
         return errorResult(
           new ApiCallError({
@@ -277,7 +297,7 @@ export function registerTools(
         );
       }
       try {
-        const customer = await api.postJson('/customers', { name, email, phone, address, notes });
+        const customer = await api.postJson(resolveRole(role, 'ADMIN'), '/customers', { name, email, phone, address, notes });
         return textResult(customer);
       } catch (error) {
         return errorResult(error);
@@ -307,9 +327,10 @@ export function registerTools(
         startDate: z.string().optional().describe('Fecha de inicio ISO (opcional).'),
         dueDate: z.string().optional().describe('Fecha limite ISO (opcional).'),
         description: z.string().optional().describe('Descripcion (opcional).'),
+        role: roleParam,
       },
     },
-    async ({ customerId, name, saleAmount, saleTax, budgetAmount, remainingCostEstimate, startDate, dueDate, description }) => {
+    async ({ customerId, name, saleAmount, saleTax, budgetAmount, remainingCostEstimate, startDate, dueDate, description, role }) => {
       if (!config.writeEnabled) {
         return errorResult(
           new ApiCallError({
@@ -319,7 +340,7 @@ export function registerTools(
         );
       }
       try {
-        const project = await api.postJson('/projects', {
+        const project = await api.postJson(resolveRole(role, 'ADMIN'), '/projects', {
           customerId,
           name,
           saleAmount,
@@ -338,36 +359,42 @@ export function registerTools(
   );
   }
 
-  if (opts.writeEnabled) {
-  server.registerTool(
-    'get_financial_summary',
-    {
-      title: 'Resumen financiero',
-      description:
-        'Obtiene el resumen financiero consolidado de un proyecto mediante REST (GET /projects/:id/financial-summary, U07). Solo lectura pero con datos financieros: exige identidad con permiso ProjectsFinancial (ADMIN/FINANCE); se rechaza bajo identidad VIEWER. ' +
-        'Errores: forbidden bajo VIEWER o sin permiso, not_found, invalid_params.',
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      inputSchema: {
-        projectId: z.string().uuid().describe('UUID del proyecto.'),
+  // Lectura financiera: solo se habilita si el proceso tiene configurada una
+  // identidad financiera autorizada (ADMIN o FINANCE). No hay fallback de
+  // privilegios: un rol explicito sin permiso recibe el 403 real del backend.
+  const financialIdentity = config.roleCredentials['ADMIN']
+    ? 'ADMIN'
+    : config.roleCredentials['FINANCE']
+      ? 'FINANCE'
+      : undefined;
+  if (financialIdentity !== undefined) {
+    server.registerTool(
+      'get_financial_summary',
+      {
+        title: 'Resumen financiero',
+        description:
+          'Obtiene el resumen financiero consolidado de un proyecto mediante REST (GET /projects/:id/financial-summary, U07). ' +
+          'Lectura con datos financieros: exige identidad con permiso ProjectsFinancial (ADMIN o FINANCE, ADR-03); ' +
+          'se rechaza bajo SUPERVISOR o VIEWER con el 403 real del backend. Sin fallback a otra identidad. ' +
+          'Errores: forbidden, identity_mismatch, not_found, invalid_params.',
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto.'),
+          role: z.enum(QA_ROLES).optional().describe(
+            'Identidad QA para la lectura financiera. Por defecto, la identidad financiera configurada en el proceso. ' +
+              'SUPERVISOR y VIEWER reciben el 403 real del backend (sin fallback).',
+          ),
+        },
       },
-    },
-    async ({ projectId }) => {
-      if (!config.writeEnabled) {
-        return errorResult(
-          new ApiCallError({
-            kind: 'forbidden',
-            message:
-              'Indisponible: esta herramienta expone importes y exige identidad con permiso projects:financial; habilitela con escritura en el proceso.',
-          }),
-        );
-      }
-      try {
-        const summary = await api.getJsonPrivileged(`/projects/${projectId}/financial-summary`);
-        return textResult(summary);
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
-  );
+      async ({ projectId, role }) => {
+        const selected = role ?? financialIdentity;
+        try {
+          const summary = await api.getJson(selected, `/projects/${projectId}/financial-summary`);
+          return textResult(summary);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
   }
 }

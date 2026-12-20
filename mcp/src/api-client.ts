@@ -1,11 +1,17 @@
 /**
- * Cliente REST autenticado contra el backend QA (MCP-06, MCP-08).
- * - Login una sola vez; token unicamente en memoria del proceso.
- * - Reautentica automaticamente al expirar la sesion (401).
- * - Nunca imprime ni devuelve el token.
+ * Cliente REST autenticado contra el backend QA (M01-M03).
+ * M03: Role Session Manager — una sesion independiente por rol QA
+ * (ADMIN, FINANCE, SUPERVISOR, VIEWER), cada una con su cuenta QA real.
+ * - Token por rol unicamente en memoria del proceso; nunca compartido entre roles.
+ * - Identidad verificada con GET /auth/me: si el rol efectivo no coincide con
+ *   el solicitado, la sesion se rechaza y no se ejecuta ninguna operacion.
+ * - Reautenticacion automatica al expirar (401), solo para la sesion afectada.
+ * - Nunca imprime ni devuelve tokens.
  * - Timeout finito y bloqueo de redirecciones (Environment Guard).
+ * - Sin fallback ADMIN: un 403 se devuelve tal cual; nunca se repite la
+ *   operacion con una identidad de mayores privilegios.
  */
-import type { McpConfig } from './config.js';
+import type { McpConfig, QaRole } from './config.js';
 import { assertAllowedUrl, errorMessage } from './environment-guard.js';
 
 export interface ApiError {
@@ -18,6 +24,7 @@ export interface ApiError {
     | 'timeout'
     | 'backend_unreachable'
     | 'environment_unauthorized'
+    | 'identity_mismatch'
     | 'unexpected';
   message: string;
   httpStatus?: number;
@@ -49,26 +56,53 @@ interface SessionResponse {
   expiresAt: string;
 }
 
+interface MeResponse {
+  id: string;
+  email: string;
+  role: string;
+}
+
 const API_PREFIX = '/api/v1';
 
+/** Sesion independiente por rol: token y estado de login aislados. */
+interface RoleSession {
+  token: string | null;
+  loginPromise: Promise<void> | null;
+}
+
 export class ApiClient {
-  private token: string | null = null;
-  private loginPromise: Promise<void> | null = null;
-  private writeToken: string | null = null;
-  private writeLoginPromise: Promise<void> | null = null;
+  private readonly sessions = new Map<QaRole, RoleSession>();
 
   constructor(private readonly config: McpConfig) {}
 
+  private sessionFor(role: QaRole): RoleSession {
+    let session = this.sessions.get(role);
+    if (!session) {
+      session = { token: null, loginPromise: null };
+      this.sessions.set(role, session);
+    }
+    return session;
+  }
+
+  private credentialsFor(role: QaRole): { email: string; password: string } {
+    const credentials = this.config.roleCredentials[role];
+    if (!credentials) {
+      throw new ApiCallError({
+        kind: 'forbidden',
+        message: `Identidad QA no configurada para el rol ${role} en este proceso.`,
+      });
+    }
+    return credentials;
+  }
+
   /** Login REST; el token vive solo en memoria de este proceso. */
-  private async login(identity?: { email: string; password: string }): Promise<void> {
-    const email = identity?.email ?? this.config.loginEmail;
-    const password = identity?.password ?? this.config.loginPassword;
+  private async rawLogin(credentials: { email: string; password: string }): Promise<string> {
     const url = new URL(`${API_PREFIX}/auth/login`, this.config.baseUrl);
     assertAllowedUrl(url, this.config);
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: credentials.email, password: credentials.password }),
       redirect: 'error',
       signal: AbortSignal.timeout(this.config.timeoutMs),
     });
@@ -90,52 +124,69 @@ export class ApiClient {
     if (typeof body.token !== 'string' || body.token.length === 0) {
       throw new ApiCallError({ kind: 'unexpected', message: 'Respuesta de login invalida.' });
     }
-    this.token = body.token;
-  }
-
-  private async loginWrite(): Promise<void> {
-    if (!this.config.writeEnabled || !this.config.writeEmail || !this.config.writePassword) {
-      throw new ApiCallError({
-        kind: 'forbidden',
-        message: 'Escritura deshabilitada: no hay identidad de escritura configurada en el proceso.',
-      });
-    }
-    await this.login({ email: this.config.writeEmail, password: this.config.writePassword });
-    this.writeToken = this.token;
-  }
-
-  private async ensureWriteSession(): Promise<string> {
-    if (this.writeToken === null) {
-      this.writeLoginPromise ??= this.loginWrite().finally(() => {
-        this.writeLoginPromise = null;
-      });
-      await this.writeLoginPromise;
-    }
-    return this.writeToken as string;
-  }
-
-  /** Sesion de lectura (VIEWER), separada de la de escritura. */
-  private async ensureSession(): Promise<string> {
-    if (this.token === null) {
-      this.loginPromise ??= this.login().finally(() => {
-        this.loginPromise = null;
-      });
-      await this.loginPromise;
-    }
-    return this.token as string;
+    return body.token;
   }
 
   /**
-   * Solicitud GET autenticada con relogin automatico ante 401.
-   * writeIdentity=true usa la sesion de escritura (ADMIN/FINANCE QA dedicada).
+   * Verifica identidad con GET /auth/me usando el token nuevo.
+   * Si el rol efectivo devuelto por el backend no coincide con el solicitado,
+   * se rechaza la sesion (identity_mismatch) y el token se descarta.
+   */
+  private async verifyIdentity(token: string, role: QaRole): Promise<void> {
+    const url = new URL(`${API_PREFIX}/auth/me`, this.config.baseUrl);
+    assertAllowedUrl(url, this.config);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(this.config.timeoutMs),
+    });
+    if (!response.ok) {
+      throw new ApiCallError({
+        kind: 'auth_failed',
+        message: `Verificacion de identidad fallo con HTTP ${response.status}.`,
+        httpStatus: response.status,
+      });
+    }
+    const me = (await response.json()) as MeResponse;
+    if (me.role !== role) {
+      throw new ApiCallError({
+        kind: 'identity_mismatch',
+        message: `Identidad rechazada: la cuenta configurada para ${role} reporta rol efectivo ${me.role} en GET /auth/me.`,
+        httpStatus: response.status,
+      });
+    }
+  }
+
+  private async loginRole(role: QaRole): Promise<void> {
+    const session = this.sessionFor(role);
+    const token = await this.rawLogin(this.credentialsFor(role));
+    await this.verifyIdentity(token, role);
+    session.token = token;
+  }
+
+  /** Sesion independiente por rol; login y reauth afectan solo a esa sesion. */
+  private async ensureSession(role: QaRole): Promise<string> {
+    const session = this.sessionFor(role);
+    if (session.token === null) {
+      session.loginPromise ??= this.loginRole(role).finally(() => {
+        session.loginPromise = null;
+      });
+      await session.loginPromise;
+    }
+    return session.token as string;
+  }
+
+  /**
+   * Solicitud autenticada como el rol indicado, con relogin automatico ante 401
+   * (expiracion o revocacion) limitado a esa sesion.
    */
   private async authenticatedRequest(
+    role: QaRole,
     path: string,
     init: { method: string; body?: string },
-    opts?: { writeIdentity?: boolean },
   ): Promise<Response> {
     const attempt = async (): Promise<Response> => {
-      const token = opts?.writeIdentity ? await this.ensureWriteSession() : await this.ensureSession();
+      const token = await this.ensureSession(role);
       const url = new URL(`${API_PREFIX}${path}`, this.config.baseUrl);
       assertAllowedUrl(url, this.config);
       return fetch(url, {
@@ -154,12 +205,8 @@ export class ApiClient {
     try {
       response = await attempt();
       if (response.status === 401) {
-        // Sesion expirada o revocada: reautenticar una sola vez.
-        if (opts?.writeIdentity) {
-          this.writeToken = null;
-        } else {
-          this.token = null;
-        }
+        // Sesion expirada o revocada: reautenticar una sola vez, solo esta sesion.
+        this.sessionFor(role).token = null;
         response = await attempt();
       }
     } catch (error) {
@@ -168,16 +215,10 @@ export class ApiClient {
     return response;
   }
 
-  async getJson(path: string, searchParams?: Record<string, string>): Promise<unknown> {
-    const response = await this.authenticatedRequest(this.pathWithQuery(path, searchParams), {
+  async getJson(role: QaRole, path: string, searchParams?: Record<string, string>): Promise<unknown> {
+    const response = await this.authenticatedRequest(role, this.pathWithQuery(path, searchParams), {
       method: 'GET',
     });
-    return this.parseResponse(response);
-  }
-
-  /** GET con la identidad de escritura (para endpoints que exigen permisos financieros). */
-  async getJsonPrivileged(path: string): Promise<unknown> {
-    const response = await this.authenticatedRequest(path, { method: 'GET' }, { writeIdentity: true });
     return this.parseResponse(response);
   }
 
@@ -194,17 +235,17 @@ export class ApiClient {
   }
 
   /**
-   * POST autenticado con la identidad de escritura.
+   * POST autenticado como el rol indicado.
    * Sin reintentos automaticos: ante timeout u otro error de red ambiguo se
    * reporta resultado indeterminado y no se repite la operacion (MCP-SEC).
    */
-  async postJson(path: string, body: unknown): Promise<unknown> {
+  async postJson(role: QaRole, path: string, body: unknown): Promise<unknown> {
     let response: Response;
     try {
-      response = await this.authenticatedRequest(path, {
+      response = await this.authenticatedRequest(role, path, {
         method: 'POST',
         body: JSON.stringify(body),
-      }, { writeIdentity: true });
+      });
     } catch (error) {
       if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
         throw new ApiCallError({
@@ -265,8 +306,12 @@ export class ApiClient {
         return new ApiCallError({ ...base, kind: 'conflict' });
       case 429:
         return new ApiCallError({ ...base, kind: 'auth_failed' });
-      default:
+      case 502:
+      case 503:
+      case 504:
         return new ApiCallError({ ...base, kind: 'backend_unreachable' });
+      default:
+        return new ApiCallError({ ...base, kind: 'unexpected' });
     }
   }
 }

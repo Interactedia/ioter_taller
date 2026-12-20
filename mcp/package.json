@@ -14,7 +14,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/server.js",
-    "qa": "node qa/smoke.mjs"
+    "qa": "node qa/smoke.mjs",
+    "qa:m02": "node qa/m02.mjs",
+    "qa:m03": "node qa/m03.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
