@@ -261,6 +261,32 @@ export class ApiClient {
     return this.parseResponse(response);
   }
 
+  /**
+   * PATCH autenticado como el rol indicado. Misma disciplina que postJson:
+   * sin reintentos ante resultado ambiguo.
+   */
+  async patchJson(role: QaRole, path: string, body: unknown): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.authenticatedRequest(role, path, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
+        throw new ApiCallError({
+          kind: error.kind,
+          message:
+            'Resultado indeterminado: la solicitud no obtuvo confirmacion del backend. ' +
+            'No se reintenta automaticamente; verifique mediante lectura si la operacion se completo antes de repetirla.',
+          httpStatus: error.httpStatus,
+        });
+      }
+      throw error;
+    }
+    return this.parseResponse(response);
+  }
+
   private wrapNetworkError(error: unknown): ApiCallError {
     if (error instanceof ApiCallError) {
       return error;

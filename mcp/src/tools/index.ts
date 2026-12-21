@@ -359,6 +359,348 @@ export function registerTools(
   );
   }
 
+  // ---------- M03.1: herramientas de produccion ----------
+  // Catálogo derivado exclusivamente de los contratos REST vigentes (U03,
+  // production.controller / templates.controller / projects.transition).
+  // El MCP no recalcula avance: el backend es la unica fuente de verdad.
+  // Escrituras: ProductionWrite (ADMIN o SUPERVISOR, ADR-03). Lecturas: ProductionRead
+  // o TemplatesRead (los cuatro roles). Sin fallback de privilegios.
+
+  const productionWriteDesc =
+    'MODIFICA DATOS. Rol requerido: ProductionWrite (ADMIN o SUPERVISOR, ADR-03). ' +
+    'Solo disponible con escritura habilitada; FINANCE y VIEWER reciben el 403 real del backend.';
+
+  /** Guard compartido de mutaciones de produccion: Write Guard + rol autorizado. */
+  function requireProductionWrite(role: QaRole | undefined): QaRole | { error: ReturnType<typeof errorResult> } {
+    if (!config.writeEnabled) {
+      return {
+        error: errorResult(
+          new ApiCallError({
+            kind: 'forbidden',
+            message: 'Escritura deshabilitada: las herramientas de mutacion no estan habilitadas en este proceso.',
+          }),
+        ),
+      };
+    }
+    return resolveRole(role, 'ADMIN');
+  }
+
+  server.registerTool(
+    'list_production_templates',
+    {
+      title: 'Listar plantillas de fabricacion',
+      description:
+        'Lista plantillas de fabricacion mediante REST (GET /templates). Solo lectura; opcionalmente con sus etapas. ' +
+        'Rol requerido: TemplatesRead (todos los roles QA). Errores: forbidden, backend_unreachable, timeout.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        q: z.string().max(320).optional().describe('Filtro por nombre de plantilla.'),
+        includeStages: z.boolean().optional().describe('Si es true, consulta el detalle de cada plantilla (GET /templates/:id) con sus etapas y pesos.'),
+        role: roleParam,
+      },
+    },
+    async ({ q, includeStages, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (q !== undefined && q.length > 0) params['q'] = q;
+        const templates = (await api.getJson(resolveRole(role), '/templates', params)) as Array<{ id: string; name: string; description?: string | null }>;
+        if (includeStages !== true) {
+          return textResult(templates);
+        }
+        const detailed = await Promise.all(
+          templates.map(async (t) => ({
+            ...t,
+            stages: await api.getJson(resolveRole(role), `/templates/${t.id}`),
+          })),
+        );
+        return textResult(detailed);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'create_project_item',
+      {
+        title: 'Crear partida',
+        description:
+          `Crea una partida de proyecto mediante REST (POST /projects/:projectId/items). ${productionWriteDesc} ` +
+          'Si se indica templateId, el backend copia las etapas de la plantilla a la partida; cambios posteriores de la plantilla no alteran partidas existentes. ' +
+          'weight es peso relativo entero positivo (>=1); el avance ponderado lo calcula el backend. ' +
+          'Errores: forbidden, not_found si proyecto/plantilla inexistente, conflict si proyecto no admite partidas, timeout indeterminado (no se reintenta).',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto al que pertenece la partida.'),
+          name: z.string().min(1).max(200).describe('Nombre de la partida (1-200).'),
+          description: z.string().optional().describe('Descripcion (opcional).'),
+          weight: z.number().int().min(1).optional().describe('Peso relativo de la partida (entero >=1, por defecto 1).'),
+          templateId: z.string().uuid().optional().describe('UUID de plantilla cuyas etapas se copian (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, name, description, weight, templateId, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const item = await api.postJson(selected, `/projects/${projectId}/items`, { name, description, weight, templateId });
+          return textResult(item);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_project_items',
+    {
+      title: 'Listar partidas',
+      description:
+        'Lista las partidas de un proyecto mediante REST (GET /projects/:projectId/items) con su avance ponderado calculado por el backend. ' +
+        'Solo lectura. Rol requerido: ProductionRead (todos los roles QA). Las partidas canceladas aparecen excluidas del avance del proyecto. ' +
+        'Errores: forbidden, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+        role: roleParam,
+      },
+    },
+    async ({ projectId, role }) => {
+      try {
+        const items = await api.getJson(resolveRole(role), `/projects/${projectId}/items`);
+        return textResult(items);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'list_project_stages',
+    {
+      title: 'Listar etapas de partida',
+      description:
+        'Lista las etapas de una partida ordenadas por posicion mediante REST (GET /items/:itemId/stages). ' +
+        'Solo lectura; incluye estado (PENDING/IN_PROGRESS/BLOCKED/COMPLETED/SKIPPED), avance y motivo de bloqueo/omision. ' +
+        'Rol requerido: ProductionRead. Errores: forbidden, not_found si la partida no existe.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        itemId: z.string().uuid().describe('UUID de la partida.'),
+        role: roleParam,
+      },
+    },
+    async ({ itemId, role }) => {
+      try {
+        const stages = await api.getJson(resolveRole(role), `/items/${itemId}/stages`);
+        return textResult(stages);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'update_stage_progress',
+      {
+        title: 'Registrar avance de etapa',
+        description:
+          `Registra avance manual 0-100 de una etapa mediante REST (POST /stages/:stageId/progress). ${productionWriteDesc} ` +
+          'El estado ordinario se deriva en el backend (0=PENDING, 100=COMPLETED, intermedio=IN_PROGRESS). ' +
+          'Completar (100) exige que las tareas requeridas esten DONE; el backend rechaza en caso contrario. ' +
+          'Errores: forbidden, conflict por reglas de fabricacion (tareas pendientes, etapa bloqueada/omitida o proyecto no activo), timeout indeterminado.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          stageId: z.string().uuid().describe('UUID de la etapa.'),
+          progress: z.number().int().min(0).max(100).describe('Avance entero 0-100.'),
+          notes: z.string().max(500).optional().describe('Notas del registro de avance (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ stageId, progress, notes, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const stage = await api.postJson(selected, `/stages/${stageId}/progress`, { progress, notes });
+          return textResult(stage);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'transition_stage',
+      {
+        title: 'Cambiar estado de etapa',
+        description:
+          `Cambia el estado de una etapa mediante REST (POST /stages/:stageId/status) o la reabre (POST /stages/:stageId/reopen). ${productionWriteDesc} ` +
+          'status admite PENDING, IN_PROGRESS, BLOCKED, COMPLETED, SKIPPED. BLOCKED y SKIPPED exigen reason (motivo obligatorio; el backend rechaza sin el). ' +
+          'COMPLETED exige tareas DONE y avance 100; la reapertura (action=reopen) exige reason y reinicia avance a 0. ' +
+          'Errores: forbidden, invalid_params (motivo ausente), conflict por transicion no permitida o proyecto no activo.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          stageId: z.string().uuid().describe('UUID de la etapa.'),
+          status: z.enum(['PENDING', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'SKIPPED']).optional().describe('Nuevo estado de la etapa. Requerido salvo action=reopen.'),
+          reason: z.string().max(500).optional().describe('Motivo (obligatorio para BLOCKED y SKIPPED, y para reapertura).'),
+          action: z.enum(['reopen']).optional().describe('Use reopen para reabrir una etapa COMPLETED/BLOCKED/SKIPPED con motivo; reinicia avance a 0.'),
+          role: roleParam,
+        },
+      },
+      async ({ stageId, status, reason, action, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          if (action === 'reopen') {
+            if (!reason || reason.length === 0) {
+              return errorResult(
+                new ApiCallError({
+                  kind: 'invalid_params',
+                  message: 'Reapertura de etapa exige reason (motivo obligatorio).',
+                }),
+              );
+            }
+            const stage = await api.postJson(selected, `/stages/${stageId}/reopen`, { reason });
+            return textResult(stage);
+          }
+          if (status === undefined) {
+            return errorResult(
+              new ApiCallError({
+                kind: 'invalid_params',
+                message: 'Indique status o action=reopen.',
+              }),
+            );
+          }
+          const stage = await api.postJson(selected, `/stages/${stageId}/status`, { status, reason });
+          return textResult(stage);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'create_stage_task',
+      {
+        title: 'Crear tarea de etapa',
+        description:
+          `Crea una tarea en una etapa mediante REST (POST /stages/:stageId/tasks). ${productionWriteDesc} ` +
+          'El backend rechaza tareas en etapas COMPLETED o SKIPPED. ' +
+          'Errores: forbidden, conflict si etapa completada/omitida o proyecto no activo, not_found, timeout indeterminado.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          stageId: z.string().uuid().describe('UUID de la etapa.'),
+          title: z.string().min(1).max(200).describe('Titulo de la tarea (1-200).'),
+          description: z.string().optional().describe('Descripcion (opcional).'),
+          dueDate: z.string().optional().describe('Fecha limite ISO (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ stageId, title, description, dueDate, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const task = await api.postJson(selected, `/stages/${stageId}/tasks`, { title, description, dueDate });
+          return textResult(task);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'update_stage_task',
+      {
+        title: 'Actualizar tarea',
+        description:
+          `Actualiza campos o estado de una tarea mediante REST (PATCH /tasks/:taskId o POST /tasks/:taskId/status). ${productionWriteDesc} ` +
+          'status admite PENDING, IN_PROGRESS, DONE; DONE fija completed_at y es requisito para completar etapas con tareas requeridas. ' +
+          'Errores: forbidden, conflict por proyecto no activo, not_found, invalid_params.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          taskId: z.string().uuid().describe('UUID de la tarea.'),
+          title: z.string().min(1).max(200).optional().describe('Nuevo titulo (opcional).'),
+          description: z.string().optional().describe('Nueva descripcion (opcional).'),
+          dueDate: z.string().optional().describe('Nueva fecha limite ISO (opcional).'),
+          status: z.enum(['PENDING', 'IN_PROGRESS', 'DONE']).optional().describe('Nuevo estado de la tarea (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ taskId, title, description, dueDate, status, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          if (status !== undefined) {
+            const task = await api.postJson(selected, `/tasks/${taskId}/status`, { status });
+            return textResult(task);
+          }
+          const task = await api.patchJson(selected, `/tasks/${taskId}`, { title, description, dueDate });
+          return textResult(task);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_stage_tasks',
+    {
+      title: 'Listar tareas de etapa',
+      description:
+        'Lista las tareas de una etapa mediante REST (GET /stages/:stageId/tasks). Solo lectura; ' +
+        'incluye estado (PENDING/IN_PROGRESS/DONE) y completed_at. Rol requerido: ProductionRead. ' +
+        'Errores: forbidden, not_found si la etapa no existe.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        stageId: z.string().uuid().describe('UUID de la etapa.'),
+        role: roleParam,
+      },
+    },
+    async ({ stageId, role }) => {
+      try {
+        const tasks = await api.getJson(resolveRole(role), `/stages/${stageId}/tasks`);
+        return textResult(tasks);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'transition_project',
+      {
+        title: 'Transicionar proyecto',
+        description:
+          `Cambia el estado de un proyecto mediante REST (POST /projects/:projectId/transition). ${productionWriteDesc} ` +
+          'status admite DRAFT, ACTIVE, ON_HOLD, DELIVERED, CLOSED, CANCELLED. La entrega (DELIVERED) exige produccion completa ' +
+          '(todas las etapas aplicables COMPLETED o SKIPPED); el backend valida y registra el evento de estado con actor. ' +
+          'ON_HOLD, CANCELLED y CLOSURE exigen reason; el backend rechaza lo demas conforme al ADR-07. ' +
+          'Errores: forbidden, conflict por transicion invalida (p.ej. entrega anticipada), invalid_params, timeout indeterminado.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto.'),
+          status: z.enum(['DRAFT', 'ACTIVE', 'ON_HOLD', 'DELIVERED', 'CLOSED', 'CANCELLED']).describe('Estado destino del proyecto.'),
+          reason: z.string().max(500).optional().describe('Motivo (recomendado; exigido por el backend para ON_HOLD y CANCELLED).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, status, reason, role }) => {
+        const selected = requireProductionWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const project = await api.postJson(selected, `/projects/${projectId}/transition`, { status, reason });
+          return textResult(project);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
   // Lectura financiera: solo se habilita si el proceso tiene configurada una
   // identidad financiera autorizada (ADMIN o FINANCE). No hay fallback de
   // privilegios: un rol explicito sin permiso recibe el 403 real del backend.
