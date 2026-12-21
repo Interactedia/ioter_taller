@@ -262,6 +262,37 @@ export class ApiClient {
   }
 
   /**
+   * POST que además expone el código HTTP final (200 vs 201). Los contratos de
+   * cobros y gastos (U04/U05) señalan replay solo por status: 200 = movimiento
+   * existente devuelto por idempotencia, 201 = creado. Sin reintentos.
+   */
+  async postJsonWithStatus(
+    role: QaRole,
+    path: string,
+    body: unknown,
+  ): Promise<{ data: unknown; httpStatus: number }> {
+    let response: Response;
+    try {
+      response = await this.authenticatedRequest(role, path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
+        throw new ApiCallError({
+          kind: error.kind,
+          message:
+            'Resultado indeterminado: la solicitud no obtuvo confirmacion del backend. ' +
+            'No se reintenta automaticamente; verifique mediante lectura si la operacion se completo antes de repetirla.',
+          httpStatus: error.httpStatus,
+        });
+      }
+      throw error;
+    }
+    return { data: await this.parseResponse(response), httpStatus: response.status };
+  }
+
+  /**
    * PATCH autenticado como el rol indicado. Misma disciplina que postJson:
    * sin reintentos ante resultado ambiguo.
    */

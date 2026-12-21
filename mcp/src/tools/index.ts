@@ -739,4 +739,454 @@ export function registerTools(
       },
     );
   }
+
+  // ---------- M03.2: herramientas de cobranza, gastos y finanzas ----------
+  // Catálogo derivado exclusivamente de los contratos REST vigentes (U04,
+  // U05, U07: payments / expenses / suppliers / expense-categories /
+  // projects.updateFinancial). El MCP no recalcula ni duplica importes:
+  // el backend es la unica fuente de verdad (ADR-04/07).
+  // Idempotencia: clientRequestId es un UUID obligatorio provisto por el
+  // cliente; el MCP nunca genera una clave nueva en reintentos.
+
+  const financeWriteDesc =
+    'MODIFICA DATOS. Solo disponible con escritura habilitada en la configuracion del proceso. ' +
+    'Sin fallback de privilegios: cada rol especificado recibe el 403 real del backend (ADR-03).';
+
+  const money = z.string().regex(/^\d+(\.\d{1,2})?$/).describe('String decimal no negativo con maximo dos decimales.');
+  const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Fecha operativa YYYY-MM-DD (no futura).');
+
+  /** Guard compartido de mutaciones financieras: Write Guard + rol autorizado. */
+  function requireFinanceWrite(role: QaRole | undefined): QaRole | { error: ReturnType<typeof errorResult> } {
+    if (!config.writeEnabled) {
+      return {
+        error: errorResult(
+          new ApiCallError({
+            kind: 'forbidden',
+            message: 'Escritura deshabilitada: las herramientas de mutacion no estan habilitadas en este proceso.',
+          }),
+        ),
+      };
+    }
+    return resolveRole(role, 'ADMIN');
+  }
+
+  function optionalFields<T extends object>(body: T, fields: Array<[string, unknown]>): T {
+    for (const [key, value] of fields) {
+      if (value !== undefined) {
+        (body as Record<string, unknown>)[key] = value;
+      }
+    }
+    return body;
+  }
+
+  // ---------- Catálogos (lectura) ----------
+  server.registerTool(
+    'list_expense_categories',
+    {
+      title: 'Listar categorias de gastos',
+      description:
+        'Lista el catalogo de categorias de gastos mediante REST (GET /expense-categories). Solo lectura. ' +
+        'Rol requerido: ExpenseCategoriesRead (ADMIN, FINANCE y SUPERVISOR). Errores: forbidden, backend_unreachable.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { role: roleParam },
+    },
+    async ({ role }) => {
+      try {
+        const categories = await api.getJson(resolveRole(role, 'ADMIN'), '/expense-categories');
+        return textResult(categories);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'list_suppliers',
+    {
+      title: 'Listar proveedores',
+      description:
+        'Lista el catalogo de proveedores mediante REST (GET /suppliers, con filtro q opcional). Solo lectura. ' +
+        'Rol requerido: SuppliersRead (ADMIN, FINANCE y SUPERVISOR). Errores: forbidden, backend_unreachable.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        q: z.string().max(320).optional().describe('Filtro por nombre de proveedor.'),
+        role: roleParam,
+      },
+    },
+    async ({ q, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (q !== undefined && q.length > 0) params['q'] = q;
+        const suppliers = await api.getJson(resolveRole(role, 'ADMIN'), '/suppliers', params);
+        return textResult(suppliers);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  // ---------- Cobranza ----------
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'register_payment',
+      {
+        title: 'Registrar cobro',
+        description:
+          `Registra un cobro de proyecto mediante REST (POST /projects/:projectId/payments, U04). ${financeWriteDesc} ` +
+          'Rol requerido: PaymentsWrite (ADMIN o FINANCE). Idempotente por clientRequestId: al repetir la misma clave ' +
+          'con el mismo contenido el backend devuelve el movimiento existente con replay=true (sin duplicacion); ' +
+          'con contenido diferente devuelve conflicto. Proporcione SIEMPRE la misma clientRequestId en reintentos; ' +
+          'ante timeout indeterminado la operacion NO se reintenta automaticamente. ' +
+          'El backend rechaza cobros superiores al saldo pendiente. ' +
+          'Errores: forbidden, invalid_params, conflict (sobrepago o clave reutilizada con otro payload), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto al que se aplica el cobro.'),
+          clientRequestId: z.string().uuid().describe('Clave de idempotencia (UUID); reutilice la misma en reintentos.'),
+          amount: money.describe('Importe bruto recibido.'),
+          paidOn: date.describe('Fecha operativa del cobro.'),
+          method: z.enum(['TRANSFER', 'CASH', 'CARD', 'OTHER']).describe('Metodo de pago.'),
+          reference: z.string().max(200).optional().describe('Referencia (opcional).'),
+          notes: z.string().optional().describe('Notas (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, clientRequestId, amount, paidOn, method, reference, notes, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const { data, httpStatus } = await api.postJsonWithStatus(selected, `/projects/${projectId}/payments`, {
+            clientRequestId, amount, paidOn, method, reference, notes,
+          });
+          const result = data as { replayed?: boolean };
+          return textResult({ ...result, replay: httpStatus === 200 });
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_payments',
+    {
+      title: 'Listar cobros',
+      description:
+        'Lista los cobros de un proyecto mediante REST (GET /projects/:projectId/payments) con filtros from/to ' +
+        'y voided ("true"|"false"). Solo lectura; incluye anulados con su motivo cuando voided no filtra. ' +
+        'Rol requerido: PaymentsRead (ADMIN o FINANCE); SUPERVISOR y VIEWER reciben el 403 real. ' +
+        'Errores: forbidden, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+        from: date.optional().describe('Desde paid_on, inclusive (opcional).'),
+        to: date.optional().describe('Hasta paid_on, inclusive (opcional).'),
+        voided: z.enum(['true', 'false']).optional().describe('Filtra por vigencia; ausente incluye todos.'),
+        role: roleParam,
+      },
+    },
+    async ({ projectId, from, to, voided, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (from !== undefined) params['from'] = from;
+        if (to !== undefined) params['to'] = to;
+        if (voided !== undefined) params['voided'] = voided;
+        const payments = await api.getJson(resolveRole(role, 'ADMIN'), `/projects/${projectId}/payments`, params);
+        return textResult(payments);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'void_payment',
+      {
+        title: 'Anular cobro',
+        description:
+          `Anula un cobro mediante REST (POST /payments/:id/void, U04). ${financeWriteDesc} ` +
+          'Rol requerido: PaymentsVoid (ADMIN o FINANCE). Motivo obligatorio (1-500); el backend conserva el ' +
+          'movimiento original con trazabilidad (anulacion, nunca eliminacion fisica). Sin idempotencia: ' +
+          'anular dos veces el mismo cobro genera conflicto. ' +
+          'Errores: forbidden, invalid_params (motivo ausente), conflict (cobro ya anulado), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          paymentId: z.string().uuid().describe('UUID del cobro a anular.'),
+          reason: z.string().min(1).max(500).describe('Motivo de la anulacion (obligatorio).'),
+          role: roleParam,
+        },
+      },
+      async ({ paymentId, reason, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const payment = await api.postJson(selected, `/payments/${paymentId}/void`, { reason });
+          return textResult(payment);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  // ---------- Gastos ----------
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'create_expense_category',
+      {
+        title: 'Crear categoria de gasto',
+        description:
+          `Crea una categoria de gastos mediante REST (POST /expense-categories, U05). ${financeWriteDesc} ` +
+          'Rol requerido: ExpenseCategoriesWrite (solo ADMIN). Sin idempotencia: nombres duplicados pueden ' +
+          'generar conflicto segun backend. Errores: forbidden, invalid_params, conflict.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          name: z.string().min(1).max(200).describe('Nombre de la categoria (1-200).'),
+          role: roleParam,
+        },
+      },
+      async ({ name, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const category = await api.postJson(selected, '/expense-categories', { name });
+          return textResult(category);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'create_supplier',
+      {
+        title: 'Crear proveedor',
+        description:
+          `Crea un proveedor mediante REST (POST /suppliers, U05). ${financeWriteDesc} ` +
+          'Rol requerido: SuppliersWrite (ADMIN o FINANCE). Sin idempotencia declarada en el contrato. ' +
+          'Errores: forbidden, invalid_params, timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          name: z.string().min(1).max(200).describe('Nombre del proveedor (1-200).'),
+          contactName: z.string().max(200).optional().describe('Contacto (opcional).'),
+          email: z.string().max(320).optional().describe('Correo de contacto (opcional).'),
+          phone: z.string().max(50).optional().describe('Telefono (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ name, contactName, email, phone, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const supplier = await api.postJson(selected, '/suppliers', { name, contactName, email, phone });
+          return textResult(supplier);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'register_expense',
+      {
+        title: 'Registrar gasto',
+        description:
+          `Registra un gasto de proyecto mediante REST (POST /projects/:projectId/expenses, U05). ${financeWriteDesc} ` +
+          'Rol requerido: ExpensesWrite (ADMIN, FINANCE o SUPERVISOR). Idempotente por clientRequestId: misma clave y ' +
+          'mismo contenido devuelve el registro existente con replay=true; misma clave con contenido diferente, conflicto. ' +
+          'Proporcione SIEMPRE la misma clientRequestId en reintentos; ante timeout indeterminado no se reintenta. ' +
+          'Importes como strings decimales. El costo directo reconoce netAmount + nonRecoverableTax (ADR-07); ' +
+          'la parte recuperable del impuesto (taxAmount - nonRecoverableTax) no entra al costo directo. ' +
+          'No calcule derivados: el backend es la fuente de verdad. ' +
+          'Errores: forbidden, invalid_params, conflict (clave reutilizada con otro payload o partida de otro proyecto), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto al que pertenece el gasto.'),
+          clientRequestId: z.string().uuid().describe('Clave de idempotencia (UUID); reutilice la misma en reintentos.'),
+          categoryId: z.string().uuid().describe('UUID de la categoria de gasto.'),
+          description: z.string().min(1).max(500).describe('Descripcion del gasto (1-500).'),
+          netAmount: money.describe('Importe neto sin impuesto.'),
+          taxAmount: money.describe('Impuesto registrado (total).'),
+          nonRecoverableTax: money.optional().describe('Impuesto no recuperable, entre 0 y taxAmount; solo esta parte entra al costo directo (opcional).'),
+          incurredOn: date.describe('Fecha operativa del gasto incurrido.'),
+          paidOn: date.optional().describe('Fecha de pago total (opcional; marca el gasto como pagado al crearse).'),
+          supplierId: z.string().uuid().optional().describe('UUID del proveedor (opcional).'),
+          itemId: z.string().uuid().optional().describe('UUID de la partida del mismo proyecto (opcional).'),
+          reference: z.string().max(200).optional().describe('Referencia (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, clientRequestId, categoryId, description, netAmount, taxAmount, nonRecoverableTax, incurredOn, paidOn, supplierId, itemId, reference, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const body = optionalFields(
+            { clientRequestId, categoryId, description, netAmount, taxAmount, incurredOn } as Record<string, unknown>,
+            [['nonRecoverableTax', nonRecoverableTax], ['paidOn', paidOn], ['supplierId', supplierId], ['itemId', itemId], ['reference', reference]],
+          );
+          const { data, httpStatus } = await api.postJsonWithStatus(selected, `/projects/${projectId}/expenses`, body);
+          const result = data as { replayed?: boolean };
+          return textResult({ ...result, replay: httpStatus === 200 });
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_expenses',
+    {
+      title: 'Listar gastos',
+      description:
+        'Lista los gastos de un proyecto mediante REST (GET /projects/:projectId/expenses) con totales de gastos ' +
+        'vigentes (totalNet, totalTax, totalRecoverableTax, totalNonRecoverableTax, directCost, totalPaid, totalPending). ' +
+        'Filtros from/to, paid, voided y paginacion. Solo lectura. ' +
+        'Rol requerido: ExpensesRead (ADMIN o FINANCE); SUPERVISOR y VIEWER reciben el 403 real. ' +
+        'Errores: forbidden, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+        from: date.optional().describe('Desde incurred_on, inclusive (opcional).'),
+        to: date.optional().describe('Hasta incurred_on, inclusive (opcional).'),
+        paid: z.enum(['true', 'false']).optional().describe('Filtra por pagado (opcional).'),
+        voided: z.enum(['true', 'false']).optional().describe('Filtra por anulado (opcional).'),
+        role: roleParam,
+      },
+    },
+    async ({ projectId, from, to, paid, voided, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (from !== undefined) params['from'] = from;
+        if (to !== undefined) params['to'] = to;
+        if (paid !== undefined) params['paid'] = paid;
+        if (voided !== undefined) params['voided'] = voided;
+        const expenses = await api.getJson(resolveRole(role, 'ADMIN'), `/projects/${projectId}/expenses`, params);
+        return textResult(expenses);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_expense',
+    {
+      title: 'Detalle de gasto',
+      description:
+        'Obtiene el detalle de un gasto mediante REST (GET /expenses/:id). Solo lectura. ' +
+        'Rol requerido: ADMIN o FINANCE; SUPERVISOR solo puede consultar su propio registro (ExpensesReadOwn, ADR-03); ' +
+        'VIEWER recibe el 403 real. Errores: forbidden, not_found.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        expenseId: z.string().uuid().describe('UUID del gasto.'),
+        role: roleParam,
+      },
+    },
+    async ({ expenseId, role }) => {
+      try {
+        const expense = await api.getJson(resolveRole(role, 'ADMIN'), `/expenses/${expenseId}`);
+        return textResult(expense);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'mark_expense_paid',
+      {
+        title: 'Marcar gasto pagado',
+        description:
+          `Marca el pago total de un gasto mediante REST (POST /expenses/:id/mark-paid, U05). ${financeWriteDesc} ` +
+          'Rol requerido: ExpensesPay (ADMIN o FINANCE). No modifica importes ni duplica costo: solo fija paidOn. ' +
+          'El gasto debe estar vigente y pendiente de pago; el backend rechaza lo demas. Sin idempotencia declarada. ' +
+          'Errores: forbidden, invalid_params, conflict (ya pagado, anulado o fecha invalida), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          expenseId: z.string().uuid().describe('UUID del gasto.'),
+          paidOn: date.describe('Fecha de pago total; no futura ni anterior al gasto.'),
+          role: roleParam,
+        },
+      },
+      async ({ expenseId, paidOn, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const expense = await api.postJson(selected, `/expenses/${expenseId}/mark-paid`, { paidOn });
+          return textResult(expense);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'void_expense',
+      {
+        title: 'Anular gasto',
+        description:
+          `Anula un gasto mediante REST (POST /expenses/:id/void, U05). ${financeWriteDesc} ` +
+          'Rol requerido: ExpensesVoid (ADMIN o FINANCE). Motivo obligatorio (1-500); el backend conserva el registro ' +
+          'original con trazabilidad (anulacion, nunca eliminacion fisica). Anular dos veces genera conflicto. ' +
+          'Errores: forbidden, invalid_params (motivo ausente), conflict (ya anulado), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          expenseId: z.string().uuid().describe('UUID del gasto a anular.'),
+          reason: z.string().min(1).max(500).describe('Motivo de la anulacion (obligatorio).'),
+          role: roleParam,
+        },
+      },
+      async ({ expenseId, reason, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const expense = await api.postJson(selected, `/expenses/${expenseId}/void`, { reason });
+          return textResult(expense);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  // ---------- Finanzas del proyecto ----------
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'update_project_financial',
+      {
+        title: 'Actualizar finanzas del proyecto',
+        description:
+          `Actualiza precio, IVA, presupuesto o estimacion de costo restante mediante REST (PATCH /projects/:id/financial, U07). ` +
+          `${financeWriteDesc} Rol requerido: ProjectsFinancial (ADMIN o FINANCE). Importes como strings decimales; ` +
+          'null en budgetAmount o remainingCostEstimate significa "desconocido" (nunca cero). Audita cambios con actor. ' +
+          'Errores: forbidden, invalid_params, conflict (proyecto cerrado/cancelado), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto.'),
+          saleAmount: money.optional().describe('Nueva venta neta (opcional).'),
+          saleTax: money.optional().describe('Nuevo IVA de venta (opcional).'),
+          budgetAmount: money.nullable().optional().describe('Nuevo presupuesto; null lo desconoce (opcional).'),
+          remainingCostEstimate: money.nullable().optional().describe('Nueva estimacion de costo restante; null la desconoce (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, saleAmount, saleTax, budgetAmount, remainingCostEstimate, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const body = optionalFields(
+            {} as Record<string, unknown>,
+            [['saleAmount', saleAmount], ['saleTax', saleTax], ['budgetAmount', budgetAmount], ['remainingCostEstimate', remainingCostEstimate]],
+          );
+          const project = await api.patchJson(selected, `/projects/${projectId}/financial`, body);
+          return textResult(project);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
 }
