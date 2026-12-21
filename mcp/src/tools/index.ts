@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import { createHash } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ApiClient } from '../api-client.js';
 import { ApiCallError } from '../api-client.js';
@@ -1189,4 +1190,529 @@ export function registerTools(
       },
     );
   }
+
+  // ---------- M03.3: trabajadores y horas (U06) ----------
+  // Contratos: workers.controller (U06). El MCP no calcula costos ni tarifas:
+  // el backend aplica tarifa historica vigente en fecha trabajada (ADR-05),
+  // snapshot e idempotencia por clientRequestId.
+
+  const requireProductionWriteRole = requireProductionWrite;
+
+  server.registerTool(
+    'list_workers',
+    {
+      title: 'Listar trabajadores',
+      description:
+        'Lista el catalogo de trabajadores mediante REST (GET /workers). Lectura sin tarifas ni costos (ADR-03/05). ' +
+        'Rol requerido: WorkersRead (todos). Errores: forbidden, backend_unreachable.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        q: z.string().max(320).optional().describe('Filtro por nombre o especialidad.'),
+        active: z.enum(['true', 'false']).optional().describe('Filtra por activo.'),
+        role: roleParam,
+      },
+    },
+    async ({ q, active, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        if (q !== undefined && q.length > 0) params['q'] = q;
+        if (active !== undefined) params['active'] = active;
+        const workers = await api.getJson(resolveRole(role), '/workers', params);
+        return textResult(workers);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_worker',
+    {
+      title: 'Detalle de trabajador',
+      description:
+        'Obtiene un trabajador por UUID mediante REST (GET /workers/:id). Sin tarifas. ' +
+        'Errores: forbidden, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { workerId: z.string().uuid().describe('UUID del trabajador.'), role: roleParam },
+    },
+    async ({ workerId, role }) => {
+      try {
+        const worker = await api.getJson(resolveRole(role), `/workers/${workerId}`);
+        return textResult(worker);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'create_worker',
+      {
+        title: 'Crear trabajador',
+        description:
+          `Crea un trabajador mediante REST (POST /workers, U06). ${productionWriteDesc} ` +
+          'Rol requerido: WorkersWrite (ADMIN y SUPERVISOR). Sin cuenta de usuario. ' +
+          'Errores: forbidden, invalid_params, timeout indeterminado (no se reintenta).',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          name: z.string().min(1).max(200).describe('Nombre del trabajador.'),
+          specialty: z.string().max(200).optional().describe('Especialidad (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ name, specialty, role }) => {
+        const selected = requireProductionWriteRole(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const worker = await api.postJson(selected, '/workers', optionalFields({ name }, [['specialty', specialty]]));
+          return textResult(worker);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'create_worker_rate',
+      {
+        title: 'Crear tarifa de trabajador',
+        description:
+          `Inserta una tarifa con vigencia mediante REST (POST /workers/:id/rates, U06). ${financeWriteDesc} ` +
+          'Rol requerido: WorkerRatesWrite (solo ADMIN). Sin edicion retrospectiva del historial: la tarifa aplica ' +
+          'desde effectiveFrom y las horas ya registradas conservan su snapshot historico (ADR-05). ' +
+          'Errores: forbidden, invalid_params, conflict, timeout indeterminado.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          workerId: z.string().uuid().describe('UUID del trabajador.'),
+          effectiveFrom: date.describe('Inicio de vigencia YYYY-MM-DD.'),
+          hourlyRate: z.string().regex(/^\d+(\.\d{1,4})?$/).describe('Costo por hora, string decimal con maximo 4 decimales (MXN/h).'),
+          role: roleParam,
+        },
+      },
+      async ({ workerId, effectiveFrom, hourlyRate, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const rate = await api.postJson(selected, `/workers/${workerId}/rates`, { effectiveFrom, hourlyRate });
+          return textResult(rate);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_worker_rates',
+    {
+      title: 'Historial de tarifas',
+      description:
+        'Lista el historial de tarifas de un trabajador mediante REST (GET /workers/:id/rates, U06). ' +
+        'Datos restringidos: Rol requerido WorkerRatesRead (solo ADMIN y FINANCE, ADR-03); SUPERVISOR y VIEWER reciben el 403 real. ' +
+        'Errores: forbidden, not_found.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { workerId: z.string().uuid().describe('UUID del trabajador.'), role: roleParam },
+    },
+    async ({ workerId, role }) => {
+      try {
+        const rates = await api.getJson(resolveRole(role, 'ADMIN'), `/workers/${workerId}/rates`);
+        return textResult(rates);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'register_time_entry',
+      {
+        title: 'Registrar horas trabajadas',
+        description:
+          `Registra horas trabajadas mediante REST (POST /projects/:projectId/time-entries, U06). ${productionWriteDesc} ` +
+          'Rol requerido: TimeEntriesWrite (ADMIN y SUPERVISOR). Idempotente por clientRequestId: ' +
+          'Proporcione SIEMPRE la misma clientRequestId en reintentos; ante timeout indeterminado la operacion NO se reintenta automaticamente. ' +
+          'El backend aplica la tarifa vigente en fecha trabajada (snapshot historico), calcula el costo laboral con redondeo ADR-04 ' +
+          'y aplica el limite diario de 1440 minutos por trabajador. ' +
+          'Errores: forbidden, invalid_params, conflict (clave reutilizada con otro payload o partida de otro proyecto), ' +
+          'TIME_MINUTES_INVALID si excede el limite diario, timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto.'),
+          clientRequestId: z.string().uuid().describe('Clave de idempotencia (UUID); misma clave en reintentos.'),
+          workerId: z.string().uuid().describe('UUID del trabajador activo con tarifa aplicable.'),
+          workedOn: date.describe('Fecha trabajada YYYY-MM-DD; no futura.'),
+          minutes: z.number().int().min(1).max(1440).describe('Duracion en minutos enteros (1..1440 por registro).'),
+          itemId: z.string().uuid().optional().describe('Partida del mismo proyecto (opcional).'),
+          stageId: z.string().uuid().optional().describe('Etapa de la partida indicada (opcional).'),
+          notes: z.string().max(500).optional().describe('Notas (opcional).'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, clientRequestId, workerId, workedOn, minutes, itemId, stageId, notes, role }) => {
+        const selected = requireProductionWriteRole(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const { data, httpStatus } = await api.postJsonWithStatus(selected, `/projects/${projectId}/time-entries`, {
+            clientRequestId,
+            workerId,
+            workedOn,
+            minutes,
+            ...optionalFields({} as Record<string, unknown>, [['itemId', itemId], ['stageId', stageId], ['notes', notes]]),
+          });
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    timeEntry: data,
+                    idempotentReplay: httpStatus === 200,
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+          };
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'void_time_entry',
+      {
+        title: 'Anular registro de tiempo',
+        description:
+          `Anula un registro de tiempo con motivo mediante REST (POST /time-entries/:id/void, U06). ${financeWriteDesc} ` +
+          'Rol requerido: TimeEntriesVoid (solo ADMIN). Anulacion trazable: conserva tarifa y costo historicos (ADR-05); ' +
+          'la hora anulada deja de contar en totales vigentes pero no se elimina fisicamente. ' +
+          'Errores: forbidden, invalid_params (motivo ausente), conflict (ya anulada), timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          timeEntryId: z.string().uuid().describe('UUID del registro de tiempo.'),
+          reason: z.string().min(1).max(500).describe('Motivo obligatorio de la anulacion.'),
+          role: roleParam,
+        },
+      },
+      async ({ timeEntryId, reason, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const entry = await api.postJson(selected, `/time-entries/${timeEntryId}/void`, { reason });
+          return textResult(entry);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'list_time_entries',
+    {
+      title: 'Listar horas',
+      description:
+        'Lista horas de un proyecto con totales vigentes mediante REST (GET /projects/:projectId/time-entries, U06). ' +
+        'Datos operativos para todos los roles; totales financieros (laborCost, hourlyRateSnapshot) solo visibles con ' +
+        'identidad ADMIN o FINANCE (el backend oculta el resto conforme ADR-03). ' +
+        'Errores: forbidden, not_found, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+        workerId: z.string().uuid().optional().describe('Filtra por trabajador.'),
+        itemId: z.string().uuid().optional().describe('Filtra por partida.'),
+        from: date.optional().describe('Fecha desde (inclusive).'),
+        to: date.optional().describe('Fecha hasta (inclusive).'),
+        voided: z.enum(['true', 'false']).optional().describe('Filtra por anulacion.'),
+        page: z.number().int().min(1).optional().describe('Pagina (defecto 1).'),
+        limit: z.number().int().min(1).max(100).optional().describe('Registros por pagina (defecto backend).'),
+        role: roleParam,
+      },
+    },
+    async ({ projectId, workerId, itemId, from, to, voided, page, limit, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        for (const [k, v] of Object.entries({ workerId, itemId, from, to, voided, page, limit })) {
+          if (v !== undefined) params[k] = String(v);
+        }
+        const entries = await api.getJson(resolveRole(role), `/projects/${projectId}/time-entries`, params);
+        return textResult(entries);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  // ---------- M03.3: documentos (U08) ----------
+  // El contenido binario llega en memoria como base64 desde la herramienta
+  // (nunca rutas del sistema de archivos); el limite MCP se aplica sobre la
+  // longitud del base64 ANTES de decodificar. Limite MCP: 24 MiB binarios
+  // (por debajo del limite del backend de 25 MiB). Sin acceso directo a
+  // MinIO, sin URLs privadas ni credenciales en respuestas (ADR-06/08).
+
+  const MCP_MAX_DOCUMENT_BYTES = 24 * 1024 * 1024;
+  const base64Pattern = /^[A-Za-z0-9+/]*={0,2}$/;
+  const documentMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
+
+  server.registerTool(
+    'list_documents',
+    {
+      title: 'Listar documentos del proyecto',
+      description:
+        'Lista exclusivamente los documentos autorizados para el rol mediante REST (GET /projects/:projectId/documents, U08). ' +
+        'SUPERVISOR ve documentos OPERATIONAL y sus propios comprobantes de gasto (excepcion ADR-03/06); VIEWER solo OPERATIONAL. ' +
+        'Errores: forbidden, not_found.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        projectId: z.string().uuid().describe('UUID del proyecto.'),
+        classification: z.enum(['OPERATIONAL', 'FINANCIAL']).optional().describe('Filtro por clasificacion.'),
+        page: z.number().int().min(1).optional().describe('Pagina (defecto 1).'),
+        limit: z.number().int().min(1).max(100).optional().describe('Registros por pagina (defecto backend).'),
+        role: roleParam,
+      },
+    },
+    async ({ projectId, classification, page, limit, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        for (const [k, v] of Object.entries({ classification, page, limit })) {
+          if (v !== undefined) params[k] = String(v);
+        }
+        const documents = await api.getJson(resolveRole(role), `/projects/${projectId}/documents`, params);
+        return textResult(documents);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'download_document',
+    {
+      title: 'Descargar documento',
+      description:
+        `Descarga el contenido binario de un documento mediante REST (GET /documents/:id/download, U08) y lo devuelve ` +
+        `como base64. Limite MCP: ${MCP_MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB binarios. Nunca devuelve URLs privadas ni credenciales. ` +
+        'La integridad SHA-256 la valida el backend antes de servir; verifique el hash en el cliente. ' +
+        'Descarga de documentos FINANCIAL por identidades no autorizadas (SUPERVISOR/VIEWER) devuelve not_found por diseno del backend: no revela existencia. ' +
+        'Errores: forbidden, not_found (incluye eliminado y no autorizado), invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { documentId: z.string().uuid().describe('UUID del documento.'), role: roleParam },
+    },
+    async ({ documentId, role }) => {
+      try {
+        const { buffer, contentType } = await api.getBinary(resolveRole(role), `/documents/${documentId}/download`);
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  documentId,
+                  contentType,
+                  size: buffer.length,
+                  sha256: createHash('sha256').update(buffer).digest('hex'),
+                  contentBase64: buffer.toString('base64'),
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  if (opts.writeEnabled) {
+    server.registerTool(
+      'upload_document',
+      {
+        title: 'Subir documento',
+        description:
+          `Sube un documento real al backend mediante REST (POST /projects/:projectId/documents, U08). ${financeWriteDesc} ` +
+          'El contenido binario se proporciona como base64 EN MEMORIA (nunca rutas del sistema de archivos); ' +
+          `limite MCP aplicado ANTES de decodificar: ${MCP_MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB binarios (backend admite 25 MiB). ` +
+          'Tipos admitidos: application/pdf, image/jpeg, image/png, image/webp (el backend valida la firma real del archivo). ' +
+          'Roles: ADMIN y FINANCE para cualquier clasificacion; SUPERVISOR solo OPERATIONAL o su propio comprobante de gasto (ADR-03/06). ' +
+          'Errores: forbidden, invalid_params, conflict, timeout indeterminado (no se reintenta).',
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          projectId: z.string().uuid().describe('UUID del proyecto.'),
+          filename: z.string().min(1).max(200).describe('Nombre original del archivo (solo metadato).'),
+          contentType: z.enum(documentMimes).describe('Tipo MIME del contenido.'),
+          contentBase64: z.string().max(Math.ceil((MCP_MAX_DOCUMENT_BYTES / 3) * 4) + 4).regex(base64Pattern)
+            .describe('Contenido binario codificado en base64 (sin rutas de archivos).'),
+          classification: z.enum(['OPERATIONAL', 'FINANCIAL']).describe('Clasificacion documental (ADR-03/06).'),
+          itemId: z.string().uuid().optional().describe('Partida asociada (opcional).'),
+          stageId: z.string().uuid().optional().describe('Etapa asociada (opcional).'),
+          paymentId: z.string().uuid().optional().describe('Cobro asociado (opcional).'),
+          expenseId: z.string().uuid().optional().describe('Gasto asociado; con SUPERVISOR debe ser gasto propio.'),
+          role: roleParam,
+        },
+      },
+      async ({ projectId, filename, contentType, contentBase64, classification, itemId, stageId, paymentId, expenseId, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        // Limite sobre longitud del base64 ANTES de decodificar (invalid_params,
+        // no un error de transporte). 4/3 es el factor exacto base64->bytes.
+        if (contentBase64.length > Math.ceil((MCP_MAX_DOCUMENT_BYTES / 3) * 4) + 4) {
+          return errorResult(
+            new ApiCallError({
+              kind: 'invalid_params',
+              message: `Contenido excede el limite MCP de ${MCP_MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB.`,
+            }),
+          );
+        }
+        const buffer = Buffer.from(contentBase64, 'base64');
+        if (buffer.length === 0) {
+          return errorResult(
+            new ApiCallError({ kind: 'invalid_params', message: 'Contenido vacio.' }),
+          );
+        }
+        try {
+          const document = await api.postMultipart(
+            selected,
+            `/projects/${projectId}/documents`,
+            { filename, contentType, buffer },
+            optionalFields(
+              { classification },
+              [['itemId', itemId], ['stageId', stageId], ['paymentId', paymentId], ['expenseId', expenseId]],
+            ) as Record<string, string>,
+          );
+          return textResult(document);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'delete_document',
+      {
+        title: 'Eliminar documento',
+        description:
+          `Baja trazable de un documento mediante REST (DELETE /documents/:id, U08). ${financeWriteDesc} ` +
+          'Rol requerido: ExpensesVoid (ADMIN y FINANCE; SUPERVISOR no elimina comprobantes financieros, ADR-06). ' +
+          'Baja logica con motivo obligatorio; no hay eliminacion fisica. ' +
+          'Errores: forbidden, invalid_params (motivo ausente), not_found, timeout.',
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+          documentId: z.string().uuid().describe('UUID del documento.'),
+          reason: z.string().min(1).max(500).describe('Motivo obligatorio de la baja.'),
+          role: roleParam,
+        },
+      },
+      async ({ documentId, reason, role }) => {
+        const selected = requireFinanceWrite(role);
+        if (typeof selected !== 'string') return selected.error;
+        try {
+          const document = await api.deleteJson(selected, `/documents/${documentId}`, { reason });
+          return textResult(document);
+        } catch (error) {
+          return errorResult(error);
+        }
+      },
+    );
+  }
+
+  // ---------- M03.3: dashboards (U09) ----------
+  // Lecturas exclusivamente de endpoints U09; el MCP no calcula indicadores.
+  // Datos financieros y laborales restringidos: el backend los devuelve solo
+  // con identidad ADMIN o FINANCE (ADR-03); sin fallback de privilegios.
+
+  server.registerTool(
+    'get_operations_dashboard',
+    {
+      title: 'Dashboard operativo',
+      description:
+        'Indicadores operativos mediante REST (GET /dashboard/operations, U09): conteos por estado, atrasos y proximas entregas. ' +
+        'Lectura autorizada para todos los roles. Errores: forbidden, backend_unreachable.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { role: roleParam },
+    },
+    async ({ role }) => {
+      try {
+        const dashboard = await api.getJson(resolveRole(role), '/dashboard/operations');
+        return textResult(dashboard);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_finance_dashboard',
+    {
+      title: 'Dashboard financiero',
+      description:
+        'Indicadores financieros agregados mediante REST (GET /dashboard/finance, U09). ' +
+        'Datos restringidos: exige identidad con permiso DashboardFinanceRead (ADMIN o FINANCE, ADR-03); ' +
+        'SUPERVISOR y VIEWER reciben el 403 real del backend (sin fallback). projectedCost y projectedMarginAmount ' +
+        'son null si falta la estimacion de cualquier proyecto incluido (estimacion ausente no es cero). ' +
+        'Errores: forbidden, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        customerId: z.string().uuid().optional().describe('Filtra por cliente.'),
+        status: z.array(z.enum(['DRAFT', 'ACTIVE', 'ON_HOLD', 'DELIVERED', 'CLOSED', 'CANCELLED'])).optional()
+          .describe('Estados a incluir (defecto backend: ACTIVE, ON_HOLD, DELIVERED).'),
+        role: roleParam,
+      },
+    },
+    async ({ customerId, status, role }) => {
+      const selected = resolveRole(role, 'ADMIN');
+      try {
+        const params: Record<string, string> = {};
+        if (customerId !== undefined) params['customerId'] = customerId;
+        if (status !== undefined && status.length > 0) {
+          // El backend acepta repeated query params; se envia como CSV y como
+          // primer elemento por compatibilidad con ValidationPipe transform.
+          for (const s of status) {
+            const key = 'status';
+            params[key] = params[key] === undefined ? s : `${params[key]},${s}`;
+          }
+        }
+        const dashboard = await api.getJson(selected, '/dashboard/finance', params);
+        return textResult(dashboard);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_workforce_dashboard',
+    {
+      title: 'Dashboard de horas',
+      description:
+        'Horas vigentes por trabajador y proyecto mediante REST (GET /dashboard/workforce, U09). ' +
+        'Operativo para todos los roles; costo laboral (laborCost) solo visible con identidad ADMIN o FINANCE, ' +
+        'nunca para otros roles (ADR-03). Errores: forbidden, invalid_params.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        from: date.optional().describe('Fecha trabajada desde (inclusive).'),
+        to: date.optional().describe('Fecha trabajada hasta (inclusive).'),
+        customerId: z.string().uuid().optional().describe('Filtra por cliente.'),
+        includeLaborCost: z.enum(['true', 'false']).optional().describe('Incluye costo laboral (solo efectivo ADMIN/FINANCE).'),
+        role: roleParam,
+      },
+    },
+    async ({ from, to, customerId, includeLaborCost, role }) => {
+      try {
+        const params: Record<string, string> = {};
+        for (const [k, v] of Object.entries({ from, to, customerId, includeLaborCost })) {
+          if (v !== undefined) params[k] = String(v);
+        }
+        const dashboard = await api.getJson(resolveRole(role), '/dashboard/workforce', params);
+        return textResult(dashboard);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
 }

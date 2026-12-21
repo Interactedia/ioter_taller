@@ -183,7 +183,7 @@ export class ApiClient {
   private async authenticatedRequest(
     role: QaRole,
     path: string,
-    init: { method: string; body?: string },
+    init: { method: string; body?: string; headers?: Record<string, string> },
   ): Promise<Response> {
     const attempt = async (): Promise<Response> => {
       const token = await this.ensureSession(role);
@@ -193,7 +193,8 @@ export class ApiClient {
         method: init.method,
         headers: {
           Authorization: `Bearer ${token}`,
-          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(init.body !== undefined && !init.headers?.['Content-Type'] ? { 'Content-Type': 'application/json' } : {}),
+          ...init.headers,
         },
         body: init.body,
         redirect: 'error',
@@ -301,6 +302,106 @@ export class ApiClient {
     try {
       response = await this.authenticatedRequest(role, path, {
         method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
+        throw new ApiCallError({
+          kind: error.kind,
+          message:
+            'Resultado indeterminado: la solicitud no obtuvo confirmacion del backend. ' +
+            'No se reintenta automaticamente; verifique mediante lectura si la operacion se completo antes de repetirla.',
+          httpStatus: error.httpStatus,
+        });
+      }
+      throw error;
+    }
+    return this.parseResponse(response);
+  }
+
+  /**
+   * POST multipart/form-data autenticado (U08: upload de documentos).
+   * El MCP nunca recibe rutas de archivos: el contenido binario llega en
+   * memoria (Buffer) desde la propia herramienta. Sin reintentos ante
+   * resultado ambiguo, misma disciplina que postJson.
+   */
+  async postMultipart(
+    role: QaRole,
+    path: string,
+    file: { filename: string; contentType: string; buffer: Buffer },
+    fields: Record<string, string>,
+  ): Promise<unknown> {
+    const boundary = `mcpqa${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+    const parts: Buffer[] = [];
+    for (const [name, value] of Object.entries(fields)) {
+      parts.push(
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+          'utf8',
+        ),
+      );
+    }
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename.replace(/"/g, '')}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
+        'utf8',
+      ),
+      file.buffer,
+      Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+    );
+    let response: Response;
+    try {
+      response = await this.authenticatedRequest(role, path, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+        body: Buffer.concat(parts) as unknown as string,
+      });
+    } catch (error) {
+      if (error instanceof ApiCallError && (error.kind === 'timeout' || error.kind === 'backend_unreachable')) {
+        throw new ApiCallError({
+          kind: error.kind,
+          message:
+            'Resultado indeterminado: la solicitud no obtuvo confirmacion del backend. ' +
+            'No se reintenta automaticamente; verifique mediante lectura si la operacion se completo antes de repetirla.',
+          httpStatus: error.httpStatus,
+        });
+      }
+      throw error;
+    }
+    return this.parseResponse(response);
+  }
+
+  /**
+   * GET que devuelve bytes crudos (U08: download de documentos). Valida HTTP
+   * OK y devuelve el cuerpo tal cual, sin decodificar como JSON.
+   */
+  async getBinary(role: QaRole, path: string): Promise<{ buffer: Buffer; contentType: string }> {
+    const response = await this.authenticatedRequest(role, path, { method: 'GET' });
+    if (!response.ok) {
+      let body: BackendErrorBody = {};
+      try {
+        body = (await response.json()) as BackendErrorBody;
+      } catch {
+        // cuerpo sin JSON: conservar codigo HTTP.
+      }
+      const message = Array.isArray(body.message) ? body.message.join('; ') : body.message;
+      throw this.apiErrorForStatus(response.status, body, message);
+    }
+    return {
+      buffer: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+    };
+  }
+
+  /**
+   * DELETE con cuerpo JSON (U08: baja trazable de documentos exige reason).
+   * Sin reintentos ante resultado ambiguo.
+   */
+  async deleteJson(role: QaRole, path: string, body: unknown): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.authenticatedRequest(role, path, {
+        method: 'DELETE',
         body: JSON.stringify(body),
       });
     } catch (error) {

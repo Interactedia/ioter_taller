@@ -631,25 +631,38 @@ Incorporar gestión independiente de sesiones ADMIN, FINANCE, SUPERVISOR y VIEWE
 
 Verificar que ninguna herramienta permite evadir las restricciones del backend.
 
-### M04 — Motor de escenarios
+### M03.3 — Cierre de la fase MCP funcional local (VERIFIED, decisión de producto)
+
+Completar herramientas de trabajadores y horas (U06), documentos (U08),
+dashboards (U09) y ciclo de vida DRAFT→ACTIVE→DELIVERED→CLOSED con reapertura.
+
+Recorrido integral real mediante cliente MCP por stdio con cliente/proyecto propio,
+avance ponderado 65%→100%, cobranza exacta, gastos pagados, costo laboral 4000.00
+con snapshot histórico inmutable, documentos en MinIO QA con SHA-256 verificado,
+protección post-cierre y persistencia tras reinicio del proceso. Regresiones
+M01-M03.2 y aislamiento QA preservadas al cierre.
+
+Alcance cerrado por decisión de producto: la fase MCP funcional local queda VERIFIED.
+
+### M04 — Motor de escenarios (DEFERRED por decisión de producto)
 
 Ejecutar escenarios deterministas reproducibles mediante MCP.
 
 Reutilizar las regresiones funcionales existentes.
 
-### M05 — Assertions y concurrencia
+### M05 — Assertions y concurrencia (DEFERRED por decisión de producto)
 
 Incorporar comprobaciones objetivas de resultados y ejecución concurrente controlada.
 
 Verificar integridad financiera, idempotencia y reglas de negocio.
 
-### M06 — Evidencia y reproducción
+### M06 — Evidencia y reproducción (DEFERRED por decisión de producto)
 
 Generar reportes estructurados, reproducibles y sanitizados.
 
 Permitir exportar secuencias de operaciones que reproduzcan defectos.
 
-### M07 — QA exploratorio mediante IA
+### M07 — QA exploratorio mediante IA (DEFERRED por decisión de producto)
 
 Permitir que un cliente de inteligencia artificial diseñe y ejecute escenarios nuevos utilizando las herramientas aprobadas.
 

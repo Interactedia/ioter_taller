@@ -16,7 +16,12 @@
     "start": "node dist/server.js",
     "qa": "node qa/smoke.mjs",
     "qa:m02": "node qa/m02.mjs",
-    "qa:m03": "node qa/m03.mjs"
+    "qa:m03": "node qa/m03.mjs",
+    "qa:m03-1": "node qa/m03-1.mjs",
+    "qa:m03-2": "node qa/m03-2.mjs",
+    "qa:m03-3": "node qa/m03-3.mjs",
+    "qa:isolation": "node qa/isolation-check.mjs",
+    "qa:all": "node qa/smoke.mjs && node qa/m02.mjs && node qa/m03.mjs && node qa/m03-1.mjs && node qa/m03-2.mjs && node qa/m03-3.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

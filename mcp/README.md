@@ -1,6 +1,8 @@
-# IOTER QA MCP (M03)
+# IOTER QA MCP (M03.3 — fase MCP funcional local cerrada)
 
 Servidor MCP local (stdio) que permite a clientes MCP consultar y —de forma controlada— crear información real del backend IOTER mediante REST, con aislamiento QA verificado y sesiones separadas por rol.
+
+**Alcance de la fase (M01-M03.3, decisión de producto):** creación de cliente/proyecto, producción (plantillas, partidas, etapas, tareas, transiciones), cobranza, gastos, finanzas, trabajadores y horas, documentos en MinIO, dashboards y ciclo de vida completo DRAFT→ACTIVE→DELIVERED→CLOSED con reapertura. M04-M09 DEFERRED.
 
 ## PostgreSQL QA independiente (M02-R02)
 
@@ -50,12 +52,19 @@ Verifica identidad efectiva PostgreSQL, flags del rol, ausencia de membresías, 
 ## QA funcional
 
 ```bash
-npm run qa        # smoke M01 (lectura, 10 escenarios)
-node qa/m02.mjs   # M02: escritura controlada, financiero, negativos, persistencia
-node qa/m03.mjs   # M03: sesiones por rol (ADMIN/FINANCE/SUPERVISOR/VIEWER), permisos ADR-03, negativos A-J
+npm run qa            # smoke M01 (lectura, 10 escenarios)
+npm run qa:m02        # M02: escritura controlada, financiero, negativos, persistencia
+npm run qa:m03        # M03: sesiones por rol (ADMIN/FINANCE/SUPERVISOR/VIEWER), permisos ADR-03
+npm run qa:m03-1      # M03.1: produccion (plantillas, partidas, etapas, tareas, transiciones)
+npm run qa:m03-2      # M03.2: cobranza, gastos, finanzas con idempotencia
+npm run qa:m03-3      # M03.3: recorrido integral (workforce, documentos, dashboards, ciclo CLOSED)
+npm run qa:isolation  # aislamiento PostgreSQL/MinIO (8/8 exigido antes de escritura)
+npm run qa:all        # suite completa de regresiones MCP (smoke + m02 + m03* )
 ```
 
 M03 exige las cuatro identidades QA configuradas (`IOTER_QA_ROLE_*_EMAIL/PASSWORD`).
+Todos los QA requieren backend QA levantado e `IOTER_QA_WRITE_ENABLED=true` para los
+escenarios de mutación; cada script levanta procesos MCP reales por stdio (sin mocks).
 
 ## Identidades por rol (M03)
 
@@ -97,15 +106,101 @@ Con `IOTER_QA_WRITE_ENABLED=false` (por defecto), `create_customer` y `create_pr
 
 ## Herramientas
 
+Catálogo completo (M01-M03.3). Las herramientas de mutación solo se registran con escritura habilitada (Write Guard).
+
+### Entorno y lectura base
 | Herramienta | Escritura | Descripción |
 |---|---|---|
 | `get_environment` | no | Identidad del entorno, backend autorizado, versión MCP, aislamiento verificado. |
 | `get_backend_health` | no | Estado real de `/health/live` y `/health/ready` con HTTP y duración. |
 | `list_projects` / `get_project` | no | Proyectos; sin datos financieros restringidos. |
 | `list_customers` / `get_customer` | no | Catálogo y detalle de clientes. |
-| `create_customer` | sí | POST `/customers` con identidad autorizada (parámetro `role`, por defecto ADMIN); sin reintentos ante timeout ambiguo. |
-| `create_project` | sí | POST `/projects`; folio y estado generados por el backend. |
-| `get_financial_summary` | no | GET `/projects/:id/financial-summary`; exige identidad con permiso `projects:financial` (ADMIN o FINANCE, ADR-03). Registrada solo si hay identidad financiera configurada. |
+| `get_financial_summary` | no | GET `/projects/:id/financial-summary`; exige `projects:financial` (ADMIN o FINANCE, ADR-03). |
+
+### Mutaciones básicas (M02)
+| Herramienta | Descripción |
+|---|---|
+| `create_customer` | POST `/customers` (parámetro `role`, por defecto ADMIN). |
+| `create_project` | POST `/projects`; folio y estado generados por el backend. |
+
+### Producción (M03.1)
+| Herramienta | Descripción |
+|---|---|
+| `list_production_templates` | GET `/templates` (con etapas opcionales). |
+| `create_project_item` | POST `/projects/:id/items` (peso y plantilla opcional). |
+| `list_project_items` / `list_project_stages` / `list_stage_tasks` | Lecturas de producción. |
+| `update_stage_progress` | POST `/stages/:id/progress` (0-100; 100 exige tareas DONE). |
+| `transition_stage` | POST `/stages/:id/status` y `/reopen` (BLOCKED/SKIPPED exigen motivo). |
+| `create_stage_task` / `update_stage_task` | Tareas de etapa. |
+| `transition_project` | POST `/projects/:id/transition` (matriz ADR-07; reapertura exige motivo). |
+
+### Cobranza, gastos y finanzas (M03.2)
+| Herramienta | Descripción |
+|---|---|
+| `list_expense_categories` / `create_expense_category` | Catálogo de categorías. |
+| `list_suppliers` / `create_supplier` | Catálogo de proveedores. |
+| `register_payment` / `list_payments` / `void_payment` | Cobros idempotentes por `clientRequestId` (200=replay, 201=creado). |
+| `register_expense` / `list_expenses` / `get_expense` / `mark_expense_paid` / `void_expense` | Gastos con IVA, estado de pago y baja trazable. |
+| `update_project_financial` | PATCH `/projects/:id/financial` (null = desconocido, nunca cero). |
+
+### Trabajadores y horas (M03.3, U06)
+| Herramienta | Descripción |
+|---|---|
+| `list_workers` / `get_worker` | Catálogo sin tarifas (todos los roles). |
+| `create_worker` | ADMIN y SUPERVISOR; sin cuenta de usuario. |
+| `create_worker_rate` | Solo ADMIN; tarifa con vigencia (`effectiveFrom`, 4 decimales). |
+| `list_worker_rates` | Solo ADMIN y FINANCE; historial de tarifas. |
+| `register_time_entry` | ADMIN y SUPERVISOR; idempotente por `clientRequestId`; el backend aplica tarifa histórica, snapshot y límite diario 1440 min. Expone `idempotentReplay`. |
+| `list_time_entries` | Horas operativas (todos); totales financieros solo ADMIN/FINANCE. |
+| `void_time_entry` | Solo ADMIN; anulación trazable que conserva tarifa y costo históricos. |
+
+### Documentos (M03.3, U08)
+| Herramienta | Descripción |
+|---|---|
+| `list_documents` | Lista autorizada por rol (SUPERVISOR: operativos + sus comprobantes propios). |
+| `upload_document` | ADMIN (cualquier clasificación), FINANCE (solo FINANCIAL), SUPERVISOR (OPERATIONAL o su comprobante). Contenido binario como base64 **en memoria** (nunca rutas de archivos); límite MCP de 24 MiB aplicado antes de decodificar (backend admite 25 MiB). Tipos: PDF/JPEG/PNG/WebP con validación de firma real. |
+| `download_document` | Contenido como base64 + SHA-256. Descargas de documentos FINANCIAL por identidades no autorizadas devuelven `not_found` por diseño (no revela existencia). Nunca devuelve URLs privadas ni credenciales. |
+| `delete_document` | Baja lógica trazable con motivo. FINANCE no elimina comprobantes FINANCIAL (`FINANCIAL_DOCUMENT_IMMUTABLE`; la vía trazable es anular el movimiento). |
+
+### Dashboards (M03.3, U09)
+| Herramienta | Descripción |
+|---|---|
+| `get_operations_dashboard` | Conteos por estado, atrasos y próximas entregas (todos los roles). |
+| `get_finance_dashboard` | Agregados financieros (solo ADMIN y FINANCE); proyección null si falta cualquier estimación. |
+| `get_workforce_dashboard` | Horas por trabajador/proyecto (todos); costo laboral solo ADMIN y FINANCE. |
+
+## Configuración genérica de cliente stdio
+
+```json
+{
+  "mcpServers": {
+    "ioter-qa": {
+      "command": "node",
+      "args": ["/ruta/absoluta/a/mcp/dist/server.js"],
+      "env": {
+        "IOTER_QA_BASE_URL": "http://127.0.0.1:3311",
+        "IOTER_QA_IDENTITY": "ioter_taller_qa",
+        "IOTER_QA_WRITE_ENABLED": "false",
+        "IOTER_QA_ROLE_ADMIN_EMAIL": "...", "IOTER_QA_ROLE_ADMIN_PASSWORD": "...",
+        "IOTER_QA_ROLE_FINANCE_EMAIL": "...", "IOTER_QA_ROLE_FINANCE_PASSWORD": "...",
+        "IOTER_QA_ROLE_SUPERVISOR_EMAIL": "...", "IOTER_QA_ROLE_SUPERVISOR_PASSWORD": "...",
+        "IOTER_QA_ROLE_VIEWER_EMAIL": "...", "IOTER_QA_ROLE_VIEWER_PASSWORD": "..."
+      }
+    }
+  }
+}
+```
+
+La escritura se habilita **solo** cambiando `IOTER_QA_WRITE_ENABLED=true` en el env del
+proceso (nunca desde el cliente) y tras `qa:isolation` en 8/8 PASS. La URL destino y las
+credenciales son configuración del proceso; el cliente MCP no puede modificarlas.
+
+## Limitaciones conocidas
+
+- Solo transporte stdio local; sin transporte remoto ni acceso productivo (M08/M09 DEFERRED).
+- `upload_document`/`download_document` transportan base64 en texto: práctico para archivos pequeños de QA; el límite duro MCP es 24 MiB.
+- El MCP no calcula indicadores ni importes: todo proviene de los endpoints REST vigentes; sin fallback de privilegios en ningún caso.
+- Nota para clientes MCP externos (p. ej. Codex): la conexión stdio es estándar; no se ejecutó verificación con un cliente específico durante el cierre de fase, por lo que no se declara VERIFIED para ese cliente.
 
 ## Environment Guard
 
