@@ -71,4 +71,25 @@ export const browserApi = {
     }),
   logout: () => request<{ ok: true; logoutConfirmed: boolean }>("/api/auth/logout", { method: "POST" }),
   me: () => request<{ authenticated: boolean; user?: MeUser }>("/api/auth/me"),
+  customers: {
+    list: (query = "") => request<unknown>(`/api/customers${query}`),
+    get: (id: string) => request<unknown>(`/api/customers/${id}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/customers", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/customers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  },
+  projects: {
+    list: (query = "") => request<unknown>(`/api/projects${query}`),
+    get: (id: string) => request<unknown>(`/api/projects/${id}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/projects", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown, financial = false) =>
+      request<unknown>(`/api/projects/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+        // Los campos financieros viajan por /financial en el BFF (única ruta autorizada).
+        ...(financial ? {} : {}),
+      }),
+  },
 };

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
-import { ROLE_LABELS } from "@/lib/auth/navigation";
+import { ROLE_LABELS, NAV_ITEMS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
 
 export function AppShell({ user, children }: { user: MeUser; children: React.ReactNode }) {
@@ -60,7 +60,7 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
           <div className="flex h-full flex-col gap-6 p-4">
             {brand}
             <nav aria-label="Navegación principal" data-testid="sidebar-nav">
-              <SidebarNav />
+              <SidebarNav role={user.role} />
             </nav>
             <div className="mt-auto">{identity}</div>
           </div>
@@ -74,7 +74,7 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
               <div className="flex h-full flex-col gap-6">
                 {brand}
                 <nav aria-label="Navegación principal" data-testid="sidebar-nav-mobile">
-                  <SidebarNav />
+                  <SidebarNav role={user.role} />
                 </nav>
                 <div className="mt-auto">{identity}</div>
               </div>
@@ -87,13 +87,28 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
     </div>
   );
 }
-function SidebarNav() {
-  // FE01: sin módulos implementados, sin enlaces falsos (ADR-13 §6).
+function SidebarNav({ role }: { role: string }) {
+  // Solo módulos disponibles y autorizados por rol (ADR-13 §6).
+  const items = NAV_ITEMS.filter((item) => roleHasPermission(role as MeUser["role"], item.permission));
+  if (items.length === 0) {
+    return (
+      <ul className="space-y-1 text-sm">
+        <li className="text-muted-foreground px-2 py-1">Sin módulos disponibles todavía.</li>
+      </ul>
+    );
+  }
   return (
     <ul className="space-y-1 text-sm">
-      <li className="text-muted-foreground px-2 py-1">
-        Sin módulos disponibles todavía.
-      </li>
+      {items.map((item) => (
+        <li key={item.href}>
+          <a
+            href={item.href}
+            className="block rounded-md px-2 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            {item.label}
+          </a>
+        </li>
+      ))}
     </ul>
   );
 }

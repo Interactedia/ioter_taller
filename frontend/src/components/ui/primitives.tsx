@@ -84,14 +84,14 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export function Alert({ severity, children }: { severity: "error" | "warning" | "info"; children: ReactNode }) {
+export function Alert({ severity, children, "data-testid": testId }: { severity: "error" | "warning" | "info"; children: ReactNode; "data-testid"?: string }) {
   const styles = {
     error: "border-destructive/40 bg-red-50 text-destructive",
     warning: "border-warning/40 bg-amber-50 text-warning",
     info: "border-border bg-muted text-muted-foreground",
   } as const;
   return (
-    <div role={severity === "error" ? "alert" : "status"} className={`rounded-md border px-4 py-3 text-sm ${styles[severity]}`}>
+    <div role={severity === "error" ? "alert" : "status"} data-testid={testId} className={`rounded-md border px-4 py-3 text-sm ${styles[severity]}`}>
       {children}
     </div>
   );
