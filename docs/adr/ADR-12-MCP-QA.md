@@ -1,5 +1,10 @@
 # ADR-12 — Arquitectura MCP y QA mediante Inteligencia Artificial
 
+**Versión:** 1.0.0  
+**Estado:** APROBADO  
+**Fecha:** 2026-12-21  
+**Dependencias para cierre:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11.  
+
 ## 1. Identificación
 
 | Campo | Valor |
@@ -7,7 +12,7 @@
 | Proyecto | IOTER Taller |
 | Documento | ADR-12 |
 | Versión | 1.0.0 |
-| Estado | APPROVED |
+| Estado | APROBADO |
 | Fase | Integración MCP y QA inteligente |
 | Dependencias | ADR-01 a ADR-11 |
 | Backend base | U01-U10 VERIFIED |
@@ -17,7 +22,7 @@
 
 ## 2. Contexto
 
-IOTER Taller dispone de un backend funcional verificado mediante pruebas reales sobre NestJS, PostgreSQL 16 y MinIO.
+Dependencias ratificadas: ADR-01@1.1.0, ADR-02@1.0.0, ADR-03@1.1.0, ADR-04@1.0.0, ADR-05@1.0.0, ADR-06@1.2.0, ADR-07@1.2.0, ADR-08@1.1.0, ADR-09@1.1.0, ADR-10@1.0.0, ADR-11@1.0.0. IOTER Taller dispone de un backend funcional verificado mediante pruebas reales sobre NestJS, PostgreSQL 16 y MinIO.
 
 El sistema cuenta con:
 

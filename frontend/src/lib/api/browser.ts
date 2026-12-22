@@ -1,0 +1,74 @@
+"use client";
+
+/** Cliente del navegador hacia el BFF (mismo origen). Adjunta el header CSRF en mutaciones. */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.method && init.method !== "GET") {
+    const csrf = await loadCsrfToken();
+    if (csrf) headers.set("x-ioter-csrf", csrf);
+  }
+  if (init.body) headers.set("content-type", "application/json");
+
+  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  if (!response.ok) {
+    let code = "UNEXPECTED";
+    let message = "Error inesperado";
+    try {
+      const body = (await response.json()) as { code?: string; message?: string };
+      if (body.code) code = body.code;
+      if (body.message) message = body.message;
+    } catch {
+      /* respuesta sin JSON */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+let csrfToken: string | null = null;
+
+async function loadCsrfToken(): Promise<string | null> {
+  if (csrfToken) return csrfToken;
+  try {
+    const response = await fetch("/api/auth/csrf", { credentials: "same-origin" });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { token?: string };
+    csrfToken = body.token ?? null;
+    return csrfToken;
+  } catch {
+    return null;
+  }
+}
+
+export function clearCsrfToken(): void {
+  csrfToken = null;
+}
+
+export interface MeUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "SUPERVISOR" | "FINANCE" | "VIEWER";
+  active: boolean;
+}
+
+export const browserApi = {
+  login: (email: string, password: string) =>
+    request<{ ok: true }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () => request<{ ok: true; logoutConfirmed: boolean }>("/api/auth/logout", { method: "POST" }),
+  me: () => request<{ authenticated: boolean; user?: MeUser }>("/api/auth/me"),
+};

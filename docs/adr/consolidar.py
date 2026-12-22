@@ -2,7 +2,7 @@ from pathlib import Path
 import re, sys
 root = Path(__file__).resolve().parent
 files = sorted(root.glob("ADR-*.md"))
-if len(files) != 11: raise SystemExit("Se requieren 11 ADR")
+if len(files) != 13: raise SystemExit("Se requieren 13 ADR")
 records = {}
 for p in files:
     content = p.read_text(encoding="utf-8")
