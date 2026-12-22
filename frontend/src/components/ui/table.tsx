@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 
-export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "info" | "success" | "warning" | "danger" | "muted" }) {
+export function Badge({ children, tone = "neutral", testId }: { children: ReactNode; tone?: "neutral" | "info" | "success" | "warning" | "danger" | "muted"; testId?: string }) {
   const tones = {
     neutral: "bg-muted text-muted-foreground border-border",
     info: "bg-blue-50 text-blue-700 border-blue-200",
@@ -11,7 +11,7 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
     muted: "bg-muted text-muted-foreground border-border",
   } as const;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${tones[tone]}`} data-testid="status-badge">
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${tones[tone]}`} data-testid={testId ?? "status-badge"}>
       {children}
     </span>
   );

@@ -84,12 +84,15 @@ export const browserApi = {
     get: (id: string) => request<unknown>(`/api/projects/${id}`),
     create: (input: unknown) =>
       request<unknown>("/api/projects", { method: "POST", body: JSON.stringify(input) }),
-    update: (id: string, input: unknown, financial = false) =>
-      request<unknown>(`/api/projects/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(input),
-        // Los campos financieros viajan por /financial en el BFF (única ruta autorizada).
-        ...(financial ? {} : {}),
-      }),
+    // Edición general: solo campos operativos (name/description/fechas).
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    // Edición financiera: endpoint dedicado; el backend aplica ProjectsFinancial.
+    updateFinancial: (id: string, input: unknown) =>
+      request<unknown>(`/api/projects/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    financialSummary: (id: string) => request<unknown>(`/api/projects/${id}/financial-summary`),
+    transition: (id: string, input: { status: string; reason?: string }) =>
+      request<unknown>(`/api/projects/${id}/transition`, { method: "POST", body: JSON.stringify(input) }),
+    statusEvents: (id: string) => request<unknown>(`/api/projects/${id}/status-events`),
   },
 };

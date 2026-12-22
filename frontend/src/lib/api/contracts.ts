@@ -49,6 +49,11 @@ export const updateProjectFinancialSchema = z.strictObject({
   remainingCostEstimate: money.optional(),
 });
 
+export const transitionProjectSchema = z.strictObject({
+  status: z.enum(["DRAFT", "ACTIVE", "ON_HOLD", "DELIVERED", "CLOSED", "CANCELLED"]),
+  reason: z.string().max(500).optional(),
+});
+
 /** Campos de búsqueda permitidos por endpoint (ADR-13 §BFF: sin proxy abierto). */
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
