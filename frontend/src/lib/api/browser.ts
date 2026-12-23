@@ -95,4 +95,34 @@ export const browserApi = {
       request<unknown>(`/api/projects/${id}/transition`, { method: "POST", body: JSON.stringify(input) }),
     statusEvents: (id: string) => request<unknown>(`/api/projects/${id}/status-events`),
   },
+  templates: {
+    list: () => request<unknown>("/api/templates?active=true"),
+  },
+  production: {
+    listItems: (projectId: string) => request<unknown>(`/api/projects/${projectId}/items`),
+    createItem: (projectId: string, input: unknown) =>
+      request<unknown>(`/api/projects/${projectId}/items`, { method: "POST", body: JSON.stringify(input) }),
+    updateItem: (id: string, input: unknown) =>
+      request<unknown>(`/api/items/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    cancelItem: (id: string, input: { reason: string }) =>
+      request<unknown>(`/api/items/${id}`, { method: "POST", body: JSON.stringify(input) }),
+    listStages: (itemId: string) => request<unknown>(`/api/items/${itemId}/stages`),
+    createStage: (itemId: string, input: unknown) =>
+      request<unknown>(`/api/items/${itemId}/stages`, { method: "POST", body: JSON.stringify(input) }),
+    updateStage: (id: string, input: unknown) =>
+      request<unknown>(`/api/stages/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    setStageProgress: (id: string, input: { progress: number }) =>
+      request<unknown>(`/api/stages/${id}?action=progress`, { method: "POST", body: JSON.stringify(input) }),
+    setStageStatus: (id: string, input: { status: string; reason?: string }) =>
+      request<unknown>(`/api/stages/${id}?action=status`, { method: "POST", body: JSON.stringify(input) }),
+    reopenStage: (id: string, input: { reason: string }) =>
+      request<unknown>(`/api/stages/${id}?action=reopen`, { method: "POST", body: JSON.stringify(input) }),
+    listTasks: (stageId: string) => request<unknown>(`/api/stages/${stageId}/tasks`),
+    createTask: (stageId: string, input: unknown) =>
+      request<unknown>(`/api/stages/${stageId}/tasks`, { method: "POST", body: JSON.stringify(input) }),
+    updateTask: (id: string, input: unknown) =>
+      request<unknown>(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    setTaskStatus: (id: string, input: { status: string }) =>
+      request<unknown>(`/api/tasks/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  },
 };

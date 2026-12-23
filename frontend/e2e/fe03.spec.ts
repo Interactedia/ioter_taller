@@ -54,10 +54,10 @@ test("expediente: encabezado, resumen financiero real y pestañas", async ({ pag
   await expect(page.getByTestId("summary-budget")).toContainText("Desconocido");
   await expect(page.getByTestId("summary-budget")).not.toContainText("$0.00");
 
-  // Pestañas: historial activa, producción deshabilitada (FE04)
+  // Pestañas: historial activa; producción activa desde FE04
   await page.getByTestId("project-tab-historial").click();
   await expect(page.getByTestId("status-history")).toBeVisible();
-  await expect(page.getByTestId("project-tab-produccion")).toBeDisabled();
+  await expect(page.getByTestId("project-tab-produccion")).toBeEnabled();
   await page.getByTestId("project-tab-resumen").click();
 });
 
@@ -98,6 +98,8 @@ test("transición válida DRAFT->ACTIVE con partida incompleta es rechazada (con
   await page.reload();
   await expect(page.getByTestId("project-detail-status")).toContainText("Borrador");
 });
+
+// QA FE04: el recorrido completo de producción vive en fe04.spec.ts.
 
 test("negativo: VIEWER no recibe importes ni resumen financiero", async ({ page }) => {
   await login(page, "VIEWER");

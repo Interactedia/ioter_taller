@@ -8,6 +8,7 @@ import { Button, Field, Input, Alert } from "@/components/ui/primitives";
 import { Badge, Spinner } from "@/components/ui/table";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
+import { ProductionTab } from "@/features/production/production-tab";
 import {
   useProjectDetail,
   useUpdateProject,
@@ -105,11 +106,11 @@ function errorText(error: unknown): string {
 
 type TabKey = "resumen" | "produccion" | "cobros" | "gastos" | "horas" | "documentos" | "historial";
 
-/** Pestañas del expediente; solo Historial está activa en FE03. Las demás
- *  llegan con FE04-FE07 (ADR-13 §6: sin enlaces falsos). */
+/** Pestañas del expediente. Producción activa desde FE04; las demás
+ *  llegan con FE05-FE07 (ADR-13 §6: sin enlaces falsos). */
 const TABS: { key: TabKey; label: string; enabled: boolean }[] = [
   { key: "resumen", label: "Resumen", enabled: true },
-  { key: "produccion", label: "Producción", enabled: false },
+  { key: "produccion", label: "Producción", enabled: true },
   { key: "cobros", label: "Cobros", enabled: false },
   { key: "gastos", label: "Gastos", enabled: false },
   { key: "horas", label: "Horas", enabled: false },
@@ -210,7 +211,10 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
       )}
 
       {tab === "historial" && <HistorySection id={id} enabled={canTransition} />}
-      {tab !== "resumen" && tab !== "historial" && (
+      {tab === "produccion" && (
+        <ProductionTab projectId={project.id} user={user} projectStatus={project.status} />
+      )}
+      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && (
         <Alert severity="info">Esta sección estará disponible próximamente.</Alert>
       )}
     </div>

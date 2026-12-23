@@ -28,10 +28,21 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "projects:write-operational",
     "projects:financial",
     "projects:transition",
+    "production:read",
+    "production:write",
+    "templates:read",
   ],
-  SUPERVISOR: ["customers:read", "projects:read", "projects:write-operational", "projects:transition"],
-  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial"],
-  VIEWER: ["customers:read", "projects:read"],
+  SUPERVISOR: [
+    "customers:read",
+    "projects:read",
+    "projects:write-operational",
+    "projects:transition",
+    "production:read",
+    "production:write",
+    "templates:read",
+  ],
+  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial", "production:read", "templates:read"],
+  VIEWER: ["customers:read", "projects:read", "production:read", "templates:read"],
 };
 
 // FE02: módulos con UI real. Sin enlaces falsos (ADR-13 §6).

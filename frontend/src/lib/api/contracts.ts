@@ -54,6 +54,75 @@ export const transitionProjectSchema = z.strictObject({
   reason: z.string().max(500).optional(),
 });
 
+// ---------- Producción (espejo de backend/src/production/dto/production.dto.ts) ----------
+
+const positiveInt = z.number().int().min(1);
+const reason = z.string().min(1).max(500);
+const isoDate = z.string().min(8).max(10);
+
+export const createItemSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  description: optionalText(500),
+  weight: positiveInt.optional(),
+  templateId: z.string().uuid().optional(),
+});
+
+export const updateItemSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  description: optionalText(500),
+  weight: positiveInt.optional(),
+});
+
+export const cancelItemSchema = z.strictObject({ reason });
+
+export const createStageSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  weight: positiveInt,
+  plannedStart: isoDate.optional(),
+  plannedEnd: isoDate.optional(),
+  responsibleUserId: z.string().uuid().optional(),
+});
+
+export const updateStageSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  weight: positiveInt.optional(),
+  plannedStart: isoDate.optional(),
+  plannedEnd: isoDate.optional(),
+  responsibleUserId: z.string().uuid().optional(),
+  notes: optionalText(500),
+});
+
+export const setStageProgressSchema = z.strictObject({
+  progress: z.number().int().min(0).max(100),
+  notes: optionalText(500),
+});
+
+export const setStageStatusSchema = z.strictObject({
+  status: z.enum(["PENDING", "IN_PROGRESS", "BLOCKED", "COMPLETED", "SKIPPED"]),
+  reason: optionalText(500),
+});
+
+export const reopenStageSchema = z.strictObject({ reason });
+
+export const createTaskSchema = z.strictObject({
+  title: z.string().min(1).max(200),
+  description: optionalText(500),
+  responsibleUserId: z.string().uuid().optional(),
+  dueDate: isoDate.optional(),
+});
+
+export const updateTaskSchema = z.strictObject({
+  title: z.string().min(1).max(200).optional(),
+  description: optionalText(500),
+  responsibleUserId: z.string().uuid().optional(),
+  dueDate: isoDate.optional(),
+});
+
+export const setTaskStatusSchema = z.strictObject({
+  status: z.enum(["PENDING", "IN_PROGRESS", "DONE"]),
+});
+
 /** Campos de búsqueda permitidos por endpoint (ADR-13 §BFF: sin proxy abierto). */
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
+export const TEMPLATE_QUERY_KEYS = ["q", "active"] as const;
