@@ -7,7 +7,7 @@ import { LogOut } from "lucide-react";
 import { Button, Alert } from "@/components/ui/primitives";
 import { browserApi, clearCsrfToken } from "@/lib/api/browser";
 
-export function LogoutButton() {
+export function LogoutButton({ variant = "outline" }: { variant?: "outline" | "onDark" }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -35,8 +35,12 @@ export function LogoutButton() {
 
   return (
     <div className="space-y-2">
-      {error && <Alert severity="warning">{error}</Alert>}
-      <Button variant="outline" onClick={logout} busy={busy} className="w-full" data-testid="logout-button">
+      {error && (
+        <Alert severity="warning" data-testid="logout-error">
+          {error}
+        </Alert>
+      )}
+      <Button variant={variant} onClick={logout} busy={busy} className="w-full" data-testid="logout-button">
         <LogOut size={16} aria-hidden />
         Cerrar sesión
       </Button>

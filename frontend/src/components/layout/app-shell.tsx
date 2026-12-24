@@ -1,114 +1,188 @@
 "use client";
 
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Factory, LayoutDashboard, Menu, Users, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
-import { ROLE_LABELS, NAV_ITEMS, roleHasPermission } from "@/lib/auth/navigation";
+import { ROLE_LABELS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
+import { BrandLockup } from "@/components/layout/brand";
+
+const SECTIONS = [
+  { href: "/", label: "Inicio", icon: LayoutDashboard, permission: null },
+  { href: "/customers", label: "Clientes", icon: Users, permission: "customers:read" },
+  { href: "/projects", label: "Proyectos", icon: Factory, permission: "projects:read" },
+] as const;
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function sectionLabel(pathname: string) {
+  if (pathname.startsWith("/customers/")) return "Cliente";
+  if (pathname.startsWith("/customers")) return "Clientes";
+  if (pathname.startsWith("/projects/")) return "Expediente de proyecto";
+  if (pathname.startsWith("/projects")) return "Proyectos";
+  return "Inicio";
+}
 
 export function AppShell({ user, children }: { user: MeUser; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
-  const identity = (
-    <div className="space-y-3 border-t pt-4">
-      <div>
-        <p className="text-sm font-medium">{user.name}</p>
-        <p className="text-muted-foreground text-xs">{user.email}</p>
-        <p className="text-muted-foreground mt-0.5 text-xs">Rol: {ROLE_LABELS[user.role]}</p>
-      </div>
-      <LogoutButton />
-    </div>
+  const sections = SECTIONS.filter(
+    (s) => s.permission === null || roleHasPermission(user.role, s.permission),
   );
 
-  const brand = (
-    <div className="flex items-center gap-2" data-testid="brand-sidebar">
-      <div className="bg-primary flex h-8 w-8 items-center justify-center rounded-md font-bold text-white" aria-hidden>
-        IT
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+  const navList = (testId: string) => (
+    <nav className="flex flex-col gap-0.5" aria-label="Navegación principal" data-testid={testId}>
+      {sections.map((section) => {
+        const Icon = section.icon;
+        const active = isActive(section.href);
+        return (
+          <Link
+            key={section.href}
+            href={section.href}
+            onClick={() => setOpen(false)}
+            aria-current={active ? "page" : undefined}
+            className={`group relative flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
+              active
+                ? "bg-ink-soft text-on-dark"
+                : "text-on-dark-muted hover:bg-ink-soft/60 hover:text-on-dark"
+            }`}
+          >
+            <span
+              aria-hidden
+              className={`absolute top-1/2 -left-3 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent transition-opacity duration-150 ${
+                active ? "opacity-100" : "opacity-0"
+              }`}
+            />
+            <Icon size={17} className={active ? "text-accent" : ""} aria-hidden />
+            {section.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  const identity = (
+    <div className="space-y-3 border-t border-ink-line pt-4">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="bg-ink-soft text-on-dark flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[13px] font-semibold"
+        >
+          {initials(user.name)}
+        </span>
+        <div className="min-w-0">
+          <p className="text-on-dark truncate text-sm font-semibold">{user.name}</p>
+          <p className="text-on-dark-muted truncate text-xs">{ROLE_LABELS[user.role]}</p>
+        </div>
       </div>
-      <span className="font-semibold">IOTER Taller</span>
+      <LogoutButton variant="onDark" />
     </div>
   );
 
   return (
     <div className="min-h-dvh">
-      {/* Header */}
-      <header className="bg-surface flex h-14 items-center justify-between border-b px-4">
-        <div className="flex items-center gap-3">
-          <button
-            className="rounded-md p-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-focus md:hidden"
-            onClick={() => setOpen((v) => !v)}
-            aria-label={open ? "Cerrar navegación" : "Abrir navegación"}
-            aria-expanded={open}
-            data-testid="mobile-menu-button"
-          >
-            {open ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
-          </button>
-          <div className="hidden md:block">
-            <p className="text-sm font-medium">Inicio</p>
-          </div>
-          <span className="font-semibold md:hidden" data-testid="brand">IOTER Taller</span>
+      {/* Barra lateral de escritorio */}
+      <aside className="bg-ink text-on-dark fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-ink-line lg:flex">
+        <div className="border-ink-line border-b px-5 py-5" data-testid="brand-sidebar">
+          <BrandLockup variant="sidebar" />
         </div>
-        <div className="text-right">
-          <p className="text-sm font-medium">{user.name}</p>
-          <p className="text-muted-foreground text-xs">{ROLE_LABELS[user.role]}</p>
+        <div className="flex-1 overflow-y-auto px-5 py-4">{navList("sidebar-nav")}</div>
+        <div className="px-5 pb-5">{identity}</div>
+      </aside>
+
+      {/* Encabezado móvil */}
+      <header className="bg-ink text-on-dark sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-ink-line px-3 lg:hidden">
+        <button
+          className="text-on-dark-muted hover:bg-ink-soft hover:text-on-dark -ml-1 flex h-11 w-11 items-center justify-center rounded-md transition-colors duration-150"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? "Cerrar navegación" : "Abrir navegación"}
+          aria-expanded={open}
+          data-testid="mobile-menu-button"
+        >
+          {open ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
+        </button>
+        <div data-testid="brand">
+          <BrandLockup variant="sidebar" size="sm" />
         </div>
+        <span
+          aria-hidden
+          className="bg-ink-soft text-on-dark flex h-9 w-9 items-center justify-center rounded-md text-[13px] font-semibold"
+        >
+          {initials(user.name)}
+        </span>
       </header>
 
-      <div className="flex">
-        {/* Sidebar desktop */}
-        <aside className="bg-surface hidden w-64 shrink-0 border-r md:block">
-          <div className="flex h-full flex-col gap-6 p-4">
-            {brand}
-            <nav aria-label="Navegación principal" data-testid="sidebar-nav">
-              <SidebarNav role={user.role} />
-            </nav>
-            <div className="mt-auto">{identity}</div>
+      {/* Cajón móvil */}
+      {open && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            className="absolute inset-0 bg-ink/55"
+            onClick={() => setOpen(false)}
+            aria-label="Cerrar navegación"
+            tabIndex={-1}
+          />
+          <div className="bg-ink text-on-dark absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col border-r border-ink-line">
+            <div className="border-ink-line flex items-center justify-between border-b px-5 py-4">
+              <BrandLockup variant="sidebar" size="sm" />
+              <button
+                className="text-on-dark-muted hover:bg-ink-soft hover:text-on-dark flex h-11 w-11 items-center justify-center rounded-md"
+                onClick={() => setOpen(false)}
+                aria-label="Cerrar navegación"
+              >
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">{navList("sidebar-nav-mobile")}</div>
+            <div className="px-5 pb-5">{identity}</div>
           </div>
-        </aside>
+        </div>
+      )}
 
-        {/* Drawer móvil */}
-        {open && (
-          <div className="fixed inset-0 z-40 md:hidden">
-            <div className="bg-foreground/40 absolute inset-0" onClick={() => setOpen(false)} aria-hidden />
-            <aside className="bg-surface absolute inset-y-0 left-0 w-72 border-r p-4">
-              <div className="flex h-full flex-col gap-6">
-                {brand}
-                <nav aria-label="Navegación principal" data-testid="sidebar-nav-mobile">
-                  <SidebarNav role={user.role} />
-                </nav>
-                <div className="mt-auto">{identity}</div>
-              </div>
-            </aside>
+      <div className="lg:pl-64">
+        <main className="mx-auto w-full max-w-[1360px] px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
+          <div className="text-muted-foreground mb-4 hidden text-[12px] font-semibold tracking-[0.08em] uppercase lg:block">
+            {sectionLabel(pathname)}
           </div>
-        )}
-
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+          {children}
+        </main>
       </div>
+
+      {/* Barra inferior móvil: destinos frecuentes al alcance del pulgar */}
+      <nav
+        aria-label="Navegación rápida"
+        className="bg-ink text-on-dark fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-ink-line lg:hidden"
+      >
+        {sections.map((section) => {
+          const Icon = section.icon;
+          const active = isActive(section.href);
+          return (
+            <Link
+              key={section.href}
+              href={section.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 ${
+                active ? "text-accent" : "text-on-dark-muted"
+              }`}
+            >
+              <Icon size={19} aria-hidden />
+              {section.label}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
-  );
-}
-function SidebarNav({ role }: { role: string }) {
-  // Solo módulos disponibles y autorizados por rol (ADR-13 §6).
-  const items = NAV_ITEMS.filter((item) => roleHasPermission(role as MeUser["role"], item.permission));
-  if (items.length === 0) {
-    return (
-      <ul className="space-y-1 text-sm">
-        <li className="text-muted-foreground px-2 py-1">Sin módulos disponibles todavía.</li>
-      </ul>
-    );
-  }
-  return (
-    <ul className="space-y-1 text-sm">
-      {items.map((item) => (
-        <li key={item.href}>
-          <a
-            href={item.href}
-            className="block rounded-md px-2 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            {item.label}
-          </a>
-        </li>
-      ))}
-    </ul>
   );
 }

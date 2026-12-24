@@ -1,29 +1,45 @@
 "use client";
 
-import { useState, forwardRef, type InputHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import {
+  useState,
+  forwardRef,
+  type InputHTMLAttributes,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Info, Loader2, XCircle } from "lucide-react";
 
-type ButtonVariant = "primary" | "outline" | "ghost" | "danger";
+type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "quiet" | "onDark";
+type ButtonSize = "sm" | "md";
 
 const buttonStyles: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-primary-foreground hover:bg-blue-700 disabled:opacity-50",
-  outline: "border bg-surface text-foreground hover:bg-muted disabled:opacity-50",
-  ghost: "text-foreground hover:bg-muted disabled:opacity-50",
-  danger: "bg-destructive text-white hover:bg-red-700 disabled:opacity-50",
+  primary: "bg-primary text-primary-foreground hover:bg-ink-soft border border-primary",
+  outline: "bg-surface text-foreground border border-border hover:bg-muted hover:border-line-strong",
+  quiet: "bg-muted text-foreground border border-transparent hover:bg-border/60",
+  ghost: "bg-transparent text-muted-foreground border border-transparent hover:bg-muted hover:text-foreground",
+  danger: "bg-destructive text-white border border-destructive hover:bg-destructive/90",
+  onDark: "bg-ink-soft text-on-dark border border-ink-line hover:bg-ink-line",
+};
+
+const buttonSizes: Record<ButtonSize, string> = {
+  sm: "h-9 px-3 text-[13px] gap-1.5",
+  md: "h-11 px-4 text-sm gap-2 md:h-10",
 };
 
 export const Button = forwardRef<
   HTMLButtonElement,
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; busy?: boolean }
->(function Button({ className = "", variant = "primary", busy, children, disabled, ...rest }, ref) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize; busy?: boolean }
+>(function Button({ className = "", variant = "primary", size = "md", busy, children, disabled, ...rest }, ref) {
   return (
     <button
       ref={ref}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${buttonStyles[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 ${buttonStyles[variant]} ${buttonSizes[size]} ${className}`}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       {...rest}
     >
+      {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}
       {children}
     </button>
   );
@@ -34,19 +50,23 @@ export function Field({
   error,
   children,
   hint,
+  htmlFor,
 }: {
   label: string;
   error?: string;
-  hint?: string;
   children: ReactNode;
+  hint?: string;
+  htmlFor?: string;
 }) {
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium">{label}</label>
+      <label className="label" htmlFor={htmlFor}>
+        {label}
+      </label>
       {children}
       {hint && !error && <p className="text-muted-foreground text-xs">{hint}</p>}
       {error && (
-        <p role="alert" className="text-destructive text-xs">
+        <p role="alert" className="text-destructive text-xs font-medium">
           {error}
         </p>
       )}
@@ -54,14 +74,21 @@ export function Field({
   );
 }
 
+const controlClass =
+  "bg-surface text-foreground h-11 md:h-10 w-full rounded-md border border-border px-3 text-sm transition-colors duration-150 placeholder:text-muted-foreground/70 hover:border-line-strong focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-1 aria-[invalid=true]:border-destructive";
+
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className = "", ...rest }, ref) {
+    return <input ref={ref} className={`${controlClass} ${className}`} {...rest} />;
+  },
+);
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
+  function Select({ className = "", children, ...rest }, ref) {
     return (
-      <input
-        ref={ref}
-        className={`bg-surface h-11 w-full rounded-md border px-3 text-sm focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-1 aria-[invalid=true]:border-destructive ${className}`}
-        {...rest}
-      />
+      <select ref={ref} className={`${controlClass} appearance-none pr-9 ${className}`} {...rest}>
+        {children}
+      </select>
     );
   },
 );
@@ -76,7 +103,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
         aria-pressed={visible}
-        className="text-muted-foreground absolute inset-y-0 right-0 flex w-11 items-center justify-center hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+        className="text-muted-foreground absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
       >
         {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
       </button>
@@ -84,15 +111,45 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export function Alert({ severity, children, "data-testid": testId }: { severity: "error" | "warning" | "info"; children: ReactNode; "data-testid"?: string }) {
-  const styles = {
-    error: "border-destructive/40 bg-red-50 text-destructive",
-    warning: "border-warning/40 bg-amber-50 text-warning",
-    info: "border-border bg-muted text-muted-foreground",
-  } as const;
+const alertIcons = {
+  error: XCircle,
+  warning: AlertTriangle,
+  info: Info,
+} as const;
+
+const alertAccent = {
+  error: "text-destructive",
+  warning: "text-warning",
+  info: "text-info",
+} as const;
+
+export function Alert({
+  severity,
+  children,
+  "data-testid": testId,
+}: {
+  severity: "error" | "warning" | "info";
+  children: ReactNode;
+  "data-testid"?: string;
+}) {
+  const Icon = alertIcons[severity];
   return (
-    <div role={severity === "error" ? "alert" : "status"} data-testid={testId} className={`rounded-md border px-4 py-3 text-sm ${styles[severity]}`}>
-      {children}
+    <div
+      role={severity === "error" ? "alert" : "status"}
+      data-testid={testId}
+      className="panel flex items-start gap-2.5 p-3 text-sm"
+    >
+      <Icon size={17} className={`mt-px shrink-0 ${alertAccent[severity]}`} aria-hidden />
+      <div className="text-foreground">{children}</div>
+    </div>
+  );
+}
+
+export function SuccessNote({ children, "data-testid": testId }: { children: ReactNode; "data-testid"?: string }) {
+  return (
+    <div role="status" data-testid={testId} className="panel flex items-start gap-2.5 p-3 text-sm">
+      <CheckCircle2 size={17} className="text-success mt-px shrink-0" aria-hidden />
+      <div className="text-foreground">{children}</div>
     </div>
   );
 }

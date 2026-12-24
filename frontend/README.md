@@ -41,6 +41,14 @@ E2E_BASE_URL=http://localhost:3200 npx playwright test
 
 Requiere el backend QA real (`ioter_taller_qa`) en ejecución y cuentas QA con contraseñas vigentes. Las pruebas de navegador no simulan endpoints. Capturas de evidencia en `e2e/screenshots/`.
 
+## Sistema visual
+
+`design-system/ioter-taller/MASTER.md` es la referencia del sistema visual "Signal & Steel"
+(tokens, tipografía, layout, catálogo de componentes, accesibilidad y checklist para pantallas
+nuevas). Los tokens viven en `src/styles/globals.css` y los patrones compartidos en
+`src/components/ui/ds.tsx`, `src/components/ui/primitives.tsx`, `src/components/ui/table.tsx` y
+`src/components/layout/`. Toda pantalla nueva debe seguir ese documento.
+
 ## Arquitectura (ADR-13)
 
 - Sesión opaca del backend en cookie HttpOnly (prefijo `__Host-` en producción); nunca accesible por JavaScript.

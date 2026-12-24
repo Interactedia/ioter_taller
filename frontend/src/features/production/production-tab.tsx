@@ -3,8 +3,20 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Button, Field, Input, Alert } from "@/components/ui/primitives";
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  Plus,
+  RotateCcw,
+  SkipForward,
+} from "lucide-react";
+import { Button, Field, Input, Select, Alert } from "@/components/ui/primitives";
 import { Badge, EmptyState, Spinner } from "@/components/ui/table";
+import { Meter, Panel } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import {
@@ -48,15 +60,13 @@ function errorText(error: unknown): string {
     const code = (error as { code?: string }).code ?? "";
     if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
     if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "FORBIDDEN") return "Su rol no permite esta acción.";
-    if (code === "PROJECT_IMMUTABLE") return "El proyecto está cerrado o cancelado: no admite cambios.";
+    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
+    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
     if (code === "REASON_REQUIRED") return "El motivo es obligatorio.";
-    if (code === "STAGE_TASKS_PENDING") return "No se puede completar la etapa con tareas pendientes.";
-    if (code === "INVALID_TRANSITION") return "La transición no está permitida en el estado actual.";
-    if (code === "LAST_APPLICABLE_STAGE") return "No se puede omitir la única etapa aplicable de la partida.";
+    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
+    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
   }
-  const msg = (error as { message?: string })?.message;
-  return msg ?? "Error inesperado. Inténtelo de nuevo.";
+  return "Error inesperado. Inténtelo de nuevo.";
 }
 
 /** Pestaña Producción del expediente (FE04): jerarquía partida > etapa > tarea.
@@ -78,10 +88,17 @@ export function ProductionTab({ projectId, user, projectStatus }: { projectId: s
 
   return (
     <div className="space-y-4">
-      {locked && <Alert severity="info">Proyecto {projectStatus === "DELIVERED" ? "entregado" : "cerrado o cancelado"}: producción en solo lectura.</Alert>}
+      {locked && (
+        <Alert severity="info">
+          Proyecto {projectStatus === "DELIVERED" ? "entregado" : "cerrado o cancelado"}: producción en solo lectura.
+        </Alert>
+      )}
       {canWrite && !locked && <CreateItemForm projectId={projectId} />}
       {list.length === 0 ? (
-        <EmptyState message="Sin partidas todavía. Cree la primera partida para iniciar la fabricación." testId="production-empty" />
+        <EmptyState
+          message="Sin partidas todavía. Cree la primera partida para iniciar la fabricación."
+          testId="production-empty"
+        />
       ) : (
         <ul className="space-y-3">
           {list.map((item) => (
@@ -138,6 +155,7 @@ function CreateItemForm({ projectId }: { projectId: string }) {
       <div>
         {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
         <Button variant="outline" onClick={() => setOpen(true)} data-testid="production-new-item">
+          <Plus size={16} aria-hidden />
           Nueva partida
         </Button>
       </div>
@@ -145,46 +163,69 @@ function CreateItemForm({ projectId }: { projectId: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="bg-surface space-y-4 rounded-lg border p-4" data-testid="production-item-form" noValidate>
-      <h3 className="font-medium">Nueva partida</h3>
-      {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
-      <Field label="Nombre" error={errors.name?.message}>
-        <Input data-testid="production-item-name" {...register("name")} />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Peso relativo" error={errors.weight?.message} hint="Entero positivo; define el avance ponderado">
-          <Input data-testid="production-item-weight" type="number" min={1} {...register("weight", { valueAsNumber: true })} />
-        </Field>
-        <Field label="Plantilla de fabricación" error={errors.templateId?.message} hint="Opcional: copia sus etapas a la partida">
-          <select
-            data-testid="production-item-template"
-            className="bg-surface h-11 w-full rounded-md border px-3 text-sm"
-            {...register("templateId")}
-          >
-            <option value="">Sin plantilla</option>
-            {(templates.data ?? []).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <div className="flex gap-2">
-        <Button type="submit" busy={create.isPending} data-testid="production-item-submit">
-          Crear partida
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
+    <Panel
+      className="max-w-2xl"
+      title="Nueva partida"
+      description="Nombre, peso relativo y plantilla de fabricación."
+      bodyClassName="space-y-4"
+    >
+      <form onSubmit={handleSubmit(onSubmit)} data-testid="production-item-form" noValidate>
+        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
+        <div className="space-y-4">
+          <Field label="Nombre" error={errors.name?.message}>
+            <Input data-testid="production-item-name" {...register("name")} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Peso relativo" error={errors.weight?.message} hint="Entero positivo; define el avance ponderado">
+              <Input
+                data-testid="production-item-weight"
+                type="number"
+                min={1}
+                {...register("weight", { valueAsNumber: true })}
+              />
+            </Field>
+            <Field
+              label="Plantilla de fabricación"
+              error={errors.templateId?.message}
+              hint="Opcional: copia sus etapas a la partida"
+            >
+              <Select data-testid="production-item-template" {...register("templateId")}>
+                <option value="">Sin plantilla</option>
+                {(templates.data ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" busy={create.isPending} data-testid="production-item-submit">
+              Crear partida
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Panel>
   );
 }
 
 // ─── Tarjeta de partida con barra de avance ───
 
-function ItemCard({ item, canWrite, expanded, onToggle }: { item: ProductionItem; canWrite: boolean; expanded: boolean; onToggle: () => void }) {
+function ItemCard({
+  item,
+  canWrite,
+  expanded,
+  onToggle,
+}: {
+  item: ProductionItem;
+  canWrite: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const cancel = useCancelItem(item.projectId);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -197,23 +238,33 @@ function ItemCard({ item, canWrite, expanded, onToggle }: { item: ProductionItem
   }
 
   return (
-    <section className="bg-surface rounded-lg border" data-testid={`production-item-${item.id}`}>
+    <section
+      className="panel border-accent/35 overflow-hidden border-l-[3px]"
+      data-testid={`production-item-${item.id}`}
+    >
       <div className="flex flex-wrap items-center gap-3 p-4">
         <button type="button" onClick={onToggle} className="min-w-0 flex-1 text-left" aria-expanded={expanded}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium" data-testid="production-item-name-label">{item.name}</span>
+            {expanded ? (
+              <ChevronDown size={16} className="text-muted-foreground shrink-0" aria-hidden />
+            ) : (
+              <ChevronRight size={16} className="text-muted-foreground shrink-0" aria-hidden />
+            )}
+            <span className="font-semibold" data-testid="production-item-name-label">
+              {item.name}
+            </span>
             <Badge tone={status.tone}>{status.label}</Badge>
-            <span className="text-muted-foreground text-sm">peso {item.weight}</span>
+            <span className="text-muted-foreground font-mono text-xs">peso {item.weight}</span>
           </div>
           <div className="mt-2 flex items-center gap-3">
-            <div className="bg-muted h-2 max-w-xs flex-1 overflow-hidden rounded-full">
-              <div className="bg-primary h-full rounded-full transition-all" style={{ width: `${Math.min(100, Math.max(0, item.progress))}%` }} />
-            </div>
-            <span className="tnum text-sm font-medium" data-testid={`item-progress-${item.id}`}>{item.progress}%</span>
+            <Meter value={item.progress} className="max-w-xs flex-1" />
+            <span className="tnum text-sm font-semibold" data-testid={`item-progress-${item.id}`}>
+              {item.progress}%
+            </span>
           </div>
         </button>
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={onToggle} aria-expanded={expanded} data-testid={`item-toggle-${item.id}`}>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onToggle} aria-expanded={expanded} data-testid={`item-toggle-${item.id}`}>
             {expanded ? "Ocultar etapas" : "Ver etapas"}
           </Button>
           {canWrite && item.status === "ACTIVE" && !cancelOpen && (
@@ -227,13 +278,26 @@ function ItemCard({ item, canWrite, expanded, onToggle }: { item: ProductionItem
         <div className="border-t p-4" data-testid={`item-cancel-form-${item.id}`}>
           {cancel.isError && <Alert severity="error">{errorText(cancel.error)}</Alert>}
           <Field label="Motivo de cancelación (obligatorio)">
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="item-cancel-reason" />
+            <Input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+              data-testid="item-cancel-reason"
+            />
           </Field>
-          <div className="mt-2 flex gap-2">
-            <Button variant="danger" busy={cancel.isPending} disabled={!reason.trim()} onClick={() => void doCancel()} data-testid="item-cancel-submit">
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              variant="danger"
+              busy={cancel.isPending}
+              disabled={!reason.trim()}
+              onClick={() => void doCancel()}
+              data-testid="item-cancel-submit"
+            >
               Cancelar partida
             </Button>
-            <Button variant="ghost" onClick={() => setCancelOpen(false)}>Volver</Button>
+            <Button variant="ghost" onClick={() => setCancelOpen(false)}>
+              Volver
+            </Button>
           </div>
         </div>
       )}
@@ -252,7 +316,12 @@ function StageList({ itemId, projectId, canWrite }: { itemId: string; projectId:
   const [expandedStageId, setExpandedStageId] = useState<string | null>(null);
 
   if (stages.isPending) return <Spinner label="Cargando etapas…" />;
-  if (stages.isError) return <div className="border-t p-4"><Alert severity="error">{errorText(stages.error)}</Alert></div>;
+  if (stages.isError)
+    return (
+      <div className="border-t p-4">
+        <Alert severity="error">{errorText(stages.error)}</Alert>
+      </div>
+    );
 
   const list = stages.data ?? [];
 
@@ -304,23 +373,58 @@ function AddStageForm({ projectId, itemId }: { projectId: string; itemId: string
     }
   }
 
-  if (!open) return <Button variant="outline" onClick={() => setOpen(true)} data-testid={`add-stage-${itemId}`}>Agregar etapa</Button>;
+  if (!open)
+    return (
+      <Button variant="outline" onClick={() => setOpen(true)} data-testid={`add-stage-${itemId}`}>
+        <Plus size={16} aria-hidden />
+        Agregar etapa
+      </Button>
+    );
   return (
-    <div className="space-y-2 rounded-md border p-3" data-testid={`add-stage-form-${itemId}`}>
+    <div className="space-y-3 rounded-md border p-3" data-testid={`add-stage-form-${itemId}`}>
       {error && <Alert severity="error">{error}</Alert>}
-      <div className="grid gap-2 sm:grid-cols-[1fr_100px]">
-        <Input placeholder="Nombre de la etapa" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} data-testid={`stage-name-${itemId}`} />
-        <Input placeholder="Peso" type="number" min={1} value={weight} onChange={(e) => setWeight(e.target.value)} data-testid={`stage-weight-${itemId}`} />
+      <div className="grid gap-3 sm:grid-cols-[1fr_110px]">
+        <Input
+          placeholder="Nombre de la etapa"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={200}
+          data-testid={`stage-name-${itemId}`}
+        />
+        <Input
+          placeholder="Peso"
+          type="number"
+          min={1}
+          value={weight}
+          onChange={(e) => setWeight(e.target.value)}
+          data-testid={`stage-weight-${itemId}`}
+        />
       </div>
-      <div className="flex gap-2">
-        <Button busy={create.isPending} onClick={() => void submit()}>Crear etapa</Button>
-        <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button busy={create.isPending} onClick={() => void submit()}>
+          Crear etapa
+        </Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>
+          Cancelar
+        </Button>
       </div>
     </div>
   );
 }
 
-function StageCard({ stage, projectId, canWrite, expanded, onToggle }: { stage: ProductionStage; projectId: string; canWrite: boolean; expanded: boolean; onToggle: () => void }) {
+function StageCard({
+  stage,
+  projectId,
+  canWrite,
+  expanded,
+  onToggle,
+}: {
+  stage: ProductionStage;
+  projectId: string;
+  canWrite: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const action = useStageAction(projectId);
   const status = STAGE_STATUS[stage.status];
   const [dialog, setDialog] = useState<null | "progress" | "block" | "skip" | "complete" | "reopen">(null);
@@ -335,7 +439,10 @@ function StageCard({ stage, projectId, canWrite, expanded, onToggle }: { stage: 
     try {
       if (currentDialog === "progress") {
         const p = Number(progress);
-        if (!Number.isInteger(p) || p < 0 || p > 100) { setError("Avance entero entre 0 y 100."); return; }
+        if (!Number.isInteger(p) || p < 0 || p > 100) {
+          setError("Avance entero entre 0 y 100.");
+          return;
+        }
         await action.mutateAsync({ stageId: stage.id, action: "progress", input: { progress: p } });
       } else if (currentDialog === "block") {
         await action.mutateAsync({ stageId: stage.id, action: "status", input: { status: "BLOCKED", reason: reason.trim() } });
@@ -355,66 +462,144 @@ function StageCard({ stage, projectId, canWrite, expanded, onToggle }: { stage: 
   }
 
   return (
-    <div className="rounded-md border" data-testid={`stage-${stage.id}`}>
+    <div className="bg-muted/50 rounded-lg border" data-testid={`stage-${stage.id}`}>
       <div className="flex flex-wrap items-center gap-2 p-3">
         <button type="button" onClick={onToggle} className="min-w-0 flex-1 text-left" aria-expanded={expanded}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground tnum text-sm">{stage.position}.</span>
-            <span className="font-medium">{stage.name}</span>
+            <span className="bg-surface text-muted-foreground tnum flex h-6 w-6 items-center justify-center rounded-[4px] border border-border font-mono text-xs">
+              {stage.position}
+            </span>
+            <span className="font-semibold">{stage.name}</span>
             <Badge tone={status.tone}>{status.label}</Badge>
-            <span className="text-muted-foreground text-sm">peso {stage.weight}</span>
+            <span className="text-muted-foreground font-mono text-xs">peso {stage.weight}</span>
             {(stage.status === "BLOCKED" || stage.status === "SKIPPED") && (
-              <span className="text-muted-foreground text-sm">
+              <span className="text-muted-foreground text-xs">
                 Motivo: {stage.status === "BLOCKED" ? stage.blockReason : stage.skipReason}
               </span>
             )}
           </div>
-          <div className="mt-1.5 flex items-center gap-3">
-            <div className="bg-muted h-1.5 max-w-xs flex-1 overflow-hidden rounded-full">
-              <div className="bg-primary h-full rounded-full transition-all" style={{ width: `${Math.min(100, Math.max(0, stage.progress))}%` }} />
-            </div>
-            <span className="tnum text-sm" data-testid={`stage-progress-${stage.id}`}>{stage.progress}%</span>
+          <div className="mt-2 flex items-center gap-3">
+            <Meter value={stage.progress} className="max-w-xs flex-1" />
+            <span className="tnum text-sm font-semibold" data-testid={`stage-progress-${stage.id}`}>
+              {stage.progress}%
+            </span>
           </div>
         </button>
-        <Button variant="ghost" onClick={onToggle} data-testid={`stage-toggle-${stage.id}`}>{expanded ? "Ocultar" : "Tareas"}</Button>
+        <Button variant="ghost" onClick={onToggle} data-testid={`stage-toggle-${stage.id}`}>
+          {expanded ? "Ocultar" : "Tareas"}
+        </Button>
       </div>
 
-      {canWrite && (
-        stage.status === "COMPLETED" || stage.status === "BLOCKED" || stage.status === "SKIPPED" ? (
+      {canWrite &&
+        (stage.status === "COMPLETED" || stage.status === "BLOCKED" || stage.status === "SKIPPED" ? (
           <div className="flex flex-wrap gap-2 px-3 pb-3" data-testid={`stage-actions-${stage.id}`}>
-            <Button variant="outline" onClick={() => { setDialog("reopen"); setReason(""); }} data-testid={`stage-reopen-btn-${stage.id}`}>Reabrir</Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDialog("reopen");
+                setReason("");
+              }}
+              data-testid={`stage-reopen-btn-${stage.id}`}
+            >
+              <RotateCcw size={15} aria-hidden />
+              Reabrir
+            </Button>
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 px-3 pb-3" data-testid={`stage-actions-${stage.id}`}>
-            <Button variant="outline" onClick={() => { setDialog("progress"); setProgress(""); }} data-testid={`stage-progress-btn-${stage.id}`}>Avance</Button>
-            <Button variant="outline" onClick={() => { setDialog("complete"); setReason(""); }} data-testid={`stage-complete-btn-${stage.id}`}>Completar</Button>
-            <Button variant="outline" onClick={() => { setDialog("block"); setReason(""); }} data-testid={`stage-block-btn-${stage.id}`}>Bloquear</Button>
-            <Button variant="outline" onClick={() => { setDialog("skip"); setReason(""); }} data-testid={`stage-skip-btn-${stage.id}`}>Omitir</Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDialog("progress");
+                setProgress("");
+              }}
+              data-testid={`stage-progress-btn-${stage.id}`}
+            >
+              Avance
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDialog("complete");
+                setReason("");
+              }}
+              data-testid={`stage-complete-btn-${stage.id}`}
+            >
+              <Check size={15} aria-hidden />
+              Completar
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDialog("block");
+                setReason("");
+              }}
+              data-testid={`stage-block-btn-${stage.id}`}
+            >
+              <Ban size={15} aria-hidden />
+              Bloquear
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDialog("skip");
+                setReason("");
+              }}
+              data-testid={`stage-skip-btn-${stage.id}`}
+            >
+              <SkipForward size={15} aria-hidden />
+              Omitir
+            </Button>
           </div>
-        )
-      )}
+        ))}
 
       {dialog && (
-        <div key={`${dialog}-${stage.progress}`} className="space-y-2 border-t p-3" data-testid={`stage-dialog-${stage.id}`}>
+        <div
+          key={`${dialog}-${stage.progress}`}
+          className="space-y-3 border-t p-3"
+          data-testid={`stage-dialog-${stage.id}`}
+        >
           {error && <Alert severity="error">{error}</Alert>}
           {dialog === "progress" && (
             <Field label="Avance (0-100)">
-              <Input type="number" min={0} max={100} value={progress} onChange={(e) => setProgress(e.target.value)} data-testid="stage-progress-input" />
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={progress}
+                onChange={(e) => setProgress(e.target.value)}
+                data-testid="stage-progress-input"
+              />
             </Field>
           )}
           {(dialog === "block" || dialog === "skip" || dialog === "reopen") && (
             <Field label="Motivo (obligatorio)">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="stage-reason-input" />
+              <Input
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={500}
+                data-testid="stage-reason-input"
+              />
             </Field>
           )}
           {dialog === "complete" && (
             <p className="text-sm">Completar exige todas las tareas hechas; el backend lo verifica.</p>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button busy={action.isPending} onClick={() => void run()} data-testid="stage-dialog-apply">
-              {dialog === "progress" ? "Registrar avance" : dialog === "complete" ? "Completar etapa" : dialog === "block" ? "Bloquear etapa" : dialog === "skip" ? "Omitir etapa" : "Reabrir etapa"}
+              {dialog === "progress"
+                ? "Registrar avance"
+                : dialog === "complete"
+                  ? "Completar etapa"
+                  : dialog === "block"
+                    ? "Bloquear etapa"
+                    : dialog === "skip"
+                      ? "Omitir etapa"
+                      : "Reabrir etapa"}
             </Button>
-            <Button variant="ghost" onClick={() => setDialog(null)}>Cancelar</Button>
+            <Button variant="ghost" onClick={() => setDialog(null)}>
+              Cancelar
+            </Button>
           </div>
         </div>
       )}
@@ -438,7 +623,10 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
 
   async function addTask() {
     setError(null);
-    if (!title.trim()) { setError("El título es requerido."); return; }
+    if (!title.trim()) {
+      setError("El título es requerido.");
+      return;
+    }
     try {
       await create.mutateAsync({ title: title.trim() });
       setTitle("");
@@ -450,36 +638,56 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
   async function toggleDone(task: ProductionTask) {
     setError(null);
     try {
-      await taskAction.mutateAsync({ taskId: task.id, action: "status", input: { status: task.status === "DONE" ? "PENDING" : "DONE" } });
+      await taskAction.mutateAsync({
+        taskId: task.id,
+        action: "status",
+        input: { status: task.status === "DONE" ? "PENDING" : "DONE" },
+      });
     } catch (e) {
       setError(errorText(e));
     }
   }
 
   return (
-    <div className="border-t space-y-2 p-3" data-testid={`tasks-of-${stage.id}`}>
+    <div className="border-t space-y-3 p-3" data-testid={`tasks-of-${stage.id}`}>
       {tasks.isPending ? (
         <Spinner label="Cargando tareas…" />
       ) : tasks.isError ? (
         <Alert severity="error">{errorText(tasks.error)}</Alert>
       ) : list.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Sin tareas. {stage.status === "COMPLETED" || stage.status === "SKIPPED" ? "Etapa sin tareas pendientes." : "Sin tareas registradas."}</p>
+        <p className="text-muted-foreground text-sm">
+          Sin tareas.{" "}
+          {stage.status === "COMPLETED" || stage.status === "SKIPPED"
+            ? "Etapa sin tareas pendientes."
+            : "Sin tareas registradas."}
+        </p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-1">
           {list.map((task) => {
             const ts = TASK_STATUS[task.status];
             return (
-              <li key={task.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid={`task-${task.id}`}>
+              <li
+                key={task.id}
+                className="bg-surface flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2"
+                data-testid={`task-${task.id}`}
+              >
                 <Badge tone={ts.tone}>{ts.label}</Badge>
-                <span className={task.status === "DONE" ? "text-muted-foreground line-through" : ""}>{task.title}</span>
+                <span className={`min-w-0 flex-1 text-sm ${task.status === "DONE" ? "text-muted-foreground line-through" : ""}`}>
+                  {task.title}
+                </span>
                 {task.completedAt && <span className="text-muted-foreground text-xs">· completada</span>}
                 {canWrite && (stage.status === "PENDING" || stage.status === "IN_PROGRESS") && (
                   <button
                     type="button"
                     onClick={() => void toggleDone(task)}
-                    className="text-primary text-sm hover:underline"
+                    className="border-border text-foreground hover:border-accent hover:text-accent inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-semibold transition-colors duration-150"
                     data-testid={`task-toggle-${task.id}`}
                   >
+                    {task.status === "DONE" ? (
+                      <Circle size={16} aria-hidden />
+                    ) : (
+                      <CircleCheck size={16} aria-hidden />
+                    )}
                     {task.status === "DONE" ? "Reabrir" : "Marcar hecha"}
                   </button>
                 )}
@@ -500,10 +708,18 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[200px] flex-1">
               <Field label="Nueva tarea">
-                <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} data-testid={`task-title-${stage.id}`} />
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={200}
+                  data-testid={`task-title-${stage.id}`}
+                />
               </Field>
             </div>
-            <Button busy={create.isPending} onClick={() => void addTask()} data-testid={`task-add-${stage.id}`}>Agregar tarea</Button>
+            <Button busy={create.isPending} onClick={() => void addTask()} data-testid={`task-add-${stage.id}`}>
+              <Plus size={16} aria-hidden />
+              Agregar tarea
+            </Button>
           </div>
         </div>
       )}

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Button, Field, Input, Alert } from "@/components/ui/primitives";
+import { ArrowLeft } from "lucide-react";
+import { Button, Field, Input, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, Spinner } from "@/components/ui/table";
+import { Meter, PageHeader, Panel, Stat } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { ProductionTab } from "@/features/production/production-tab";
@@ -55,33 +57,36 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   CANCELLED: "Cancelado",
 };
 
-/** Espejo de la matriz ADR-07 del backend (proyectos.service.ts). El backend
- *  conserva la decisión definitiva; aquí solo se ofrecen acciones plausibles. */
 const TRANSITIONS: Partial<Record<ProjectStatus, Partial<Record<ProjectStatus, "ADMIN_SUPERVISOR" | "ADMIN">>>> = {
   DRAFT: { ACTIVE: "ADMIN_SUPERVISOR", CANCELLED: "ADMIN" },
   ACTIVE: { ON_HOLD: "ADMIN_SUPERVISOR", DELIVERED: "ADMIN_SUPERVISOR", CANCELLED: "ADMIN" },
   ON_HOLD: { ACTIVE: "ADMIN_SUPERVISOR", CANCELLED: "ADMIN" },
-  DELIVERED: { CLOSED: "ADMIN", ACTIVE: "ADMIN" },
-  CLOSED: { DELIVERED: "ADMIN" },
+  DELIVERED: { ACTIVE: "ADMIN", CLOSED: "ADMIN" },
+  CLOSED: { ACTIVE: "ADMIN" },
+  CANCELLED: {},
 };
 
 const REASON_REQUIRED: Partial<Record<ProjectStatus, true>> = {
   CANCELLED: true,
-  ON_HOLD: true,
+  CLOSED: true,
 };
 
 const TRANSITION_LABELS: Record<ProjectStatus, string> = {
-  ...STATUS_LABELS,
+  DRAFT: "Borrador",
+  ACTIVE: "Activo",
+  ON_HOLD: "En pausa",
+  DELIVERED: "Entregado",
+  CLOSED: "Cerrado",
+  CANCELLED: "Cancelado",
 };
 
-/** Estados críticos que siempre piden confirmación explícita. */
 const CRITICAL: Partial<Record<ProjectStatus, true>> = {
   CANCELLED: true,
   CLOSED: true,
 };
 
 function dateText(d: string | Record<string, never> | null): string {
-  return typeof d === "string" ? d.slice(0, 10) : "—";
+  return typeof d === "string" ? d : "—";
 }
 
 function moneyText(v: string | Record<string, never> | null): string {
@@ -93,13 +98,11 @@ function errorText(error: unknown): string {
     const code = (error as { code?: string }).code ?? "";
     if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
     if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "FORBIDDEN") return "Su rol no permite esta acción.";
-    if (code === "PROJECT_IMMUTABLE") return "El proyecto está cerrado o cancelado: no admite cambios.";
-    if (code === "PROJECT_FINANCIAL_LOCKED") return "En un proyecto entregado solo se puede actualizar la estimación de costo restante.";
-    if (code === "INVALID_TRANSITION") return "La transición no está permitida para el estado actual.";
+    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
+    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
     if (code === "REASON_REQUIRED") return "El motivo es obligatorio para esta transición.";
-    if (code === "PRODUCTION_INCOMPLETE") return "La producción no cumple las condiciones para esta transición.";
-    if (code === "SALE_BELOW_COLLECTED") return "El total contratado no puede quedar por debajo de lo cobrado.";
+    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
+    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
   }
   return "Error inesperado. Inténtelo de nuevo.";
 }
@@ -135,39 +138,68 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-muted-foreground tnum text-sm">IOT-{project.folio}</p>
-          <h1 className="text-2xl font-semibold" data-testid="project-detail-name">{project.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Badge tone={STATUS_TONES[project.status]} testId="project-detail-status">{STATUS_LABELS[project.status]}</Badge>
-            <span className="text-muted-foreground text-sm">Entrega: <span className="font-medium text-foreground" data-testid="project-detail-due">{dateText(project.dueDate)}</span></span>
-          </div>
-        </div>
-        <Link href="/projects" className="text-primary text-sm hover:underline">
-          ← Volver a proyectos
-        </Link>
-      </header>
+      <PageHeader
+        eyebrow={
+          <Link
+            href="/projects"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors duration-150"
+          >
+            <ArrowLeft size={14} aria-hidden />
+            Volver a proyectos
+          </Link>
+        }
+        title={project.name}
+        titleTestId="project-detail-name"
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="bg-accent-soft text-accent-strong rounded-[4px] px-2 py-0.5 font-mono text-[12px] font-semibold">
+              IOT-{project.folio}
+            </span>
+            <Badge tone={STATUS_TONES[project.status]} testId="project-detail-status">
+              {STATUS_LABELS[project.status]}
+            </Badge>
+            <span className="text-muted-foreground text-sm">
+              Entrega:{" "}
+              <span className="text-foreground font-medium" data-testid="project-detail-due">
+                {dateText(project.dueDate)}
+              </span>
+            </span>
+          </span>
+        }
+      />
 
-      {/* Avance general: barra + porcentaje */}
-      <section aria-label="Avance del proyecto">
-        <div className="flex items-center gap-3">
-          <div className="bg-muted h-2 flex-1 overflow-hidden rounded-full">
-            <div className="bg-primary h-full rounded-full transition-all" style={{ width: `${Math.min(100, Math.max(0, project.progress))}%` }} />
+      {/* Avance general */}
+      <section aria-label="Avance del proyecto" className="panel px-4 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+          <div>
+            <p className="text-muted-foreground text-[12px] font-semibold">Avance del proyecto</p>
+            <p
+              className="tnum text-accent-strong mt-1 text-[28px] leading-none font-semibold"
+              data-testid="project-detail-progress"
+            >
+              {project.progress}%
+            </p>
           </div>
-          <span className="tnum text-sm font-medium" data-testid="project-detail-progress">{project.progress}%</span>
+          <Meter value={project.progress} className="min-w-48 flex-1" />
         </div>
       </section>
 
       {canTransition && (
-        <section className="bg-surface rounded-lg border p-4" data-testid="project-transitions">
-          <h2 className="mb-3 font-medium">Acciones de estado</h2>
+        <Panel
+          title="Acciones de estado"
+          description="El backend valida cada transición contra la matriz de permisos."
+          data-testid="project-transitions"
+        >
           <TransitionActions project={project} role={user.role} enabled={canTransition} />
-        </section>
+        </Panel>
       )}
 
       {/* Pestañas del expediente; Historial exige projects:transition (backend) */}
-      <nav aria-label="Secciones del expediente" className="border-b" data-testid="project-tabs">
+      <nav
+        aria-label="Secciones del expediente"
+        data-testid="project-tabs"
+        className="bg-background/95 sticky top-14 z-20 border-b border-border backdrop-blur lg:top-0"
+      >
         <div className="flex gap-1 overflow-x-auto">
           {TABS.map((t) => {
             const enabled = t.enabled && (t.key !== "historial" || canTransition);
@@ -178,12 +210,12 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
                 disabled={!enabled}
                 onClick={() => enabled && setTab(t.key)}
                 aria-current={tab === t.key ? "page" : undefined}
-                className={`min-h-11 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors ${
+                className={`min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
                   tab === t.key
-                    ? "border-primary text-primary"
+                    ? "border-accent text-foreground font-semibold"
                     : enabled
-                      ? "text-muted-foreground border-transparent hover:text-foreground"
-                      : "text-muted-foreground/40 border-transparent cursor-not-allowed"
+                      ? "text-muted-foreground hover:text-foreground border-transparent"
+                      : "text-muted-foreground/40 cursor-not-allowed border-transparent"
                 }`}
                 data-testid={`project-tab-${t.key}`}
                 title={enabled ? undefined : "Disponible próximamente"}
@@ -196,7 +228,7 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
       </nav>
 
       {tab === "resumen" && (
-        <>
+        <div className="space-y-4">
           <FinancialSummarySection id={id} project={project} enabled={canEditFinancial} />
           {canEditOperational && (
             <EditProjectForm id={project.id} initial={{ name: project.name, dueDate: dateText(project.dueDate) }} />
@@ -207,7 +239,7 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
           {!canEditOperational && !canEditFinancial && (
             <Alert severity="info">Su rol no permite editar este proyecto.</Alert>
           )}
-        </>
+        </div>
       )}
 
       {tab === "historial" && <HistorySection id={id} enabled={canTransition} />}
@@ -233,45 +265,68 @@ function FinancialSummarySection({ id, project, enabled }: { id: string; project
   }
 
   return (
-    <section className="bg-surface rounded-lg border p-4" data-testid="financial-summary">
-      <h2 className="mb-3 font-medium">Resumen financiero</h2>
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <SummaryItem label="Venta neta" value={moneyText(data.saleAmount)} testId="summary-sale-amount" />
-        <SummaryItem label="IVA de venta" value={moneyText(data.saleTax)} />
-        <SummaryItem label="Total contratado" value={moneyText(data.saleTotal)} testId="summary-sale-total" />
-        <SummaryItem label="Cobrado" value={moneyText(data.collected)} testId="summary-collected" />
-        <SummaryItem label="Saldo pendiente" value={moneyText(data.receivable)} testId="summary-receivable" />
-        <SummaryItem label="Presupuesto" value={moneyText(data.budgetAmount)} testId="summary-budget" />
-        <SummaryItem label="Costo directo" value={moneyText(data.directCost)} testId="summary-direct-cost" />
-        <SummaryItem label="Costo restante estimado" value={moneyText(data.remainingCostEstimate)} testId="summary-remaining-estimate" />
-        <SummaryItem label="Costo proyectado" value={moneyText(data.projectedCost)} testId="summary-projected-cost" />
-        {project.status === "CLOSED" ? (
-          <SummaryItem label="Margen final" value={moneyText(data.finalMarginAmount)} testId="summary-margin" />
-        ) : (
+    <div className="space-y-4" data-testid="financial-summary">
+      <Panel title="Venta y cobranza" description="Lo contratado y lo cobrado.">
+        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SummaryItem label="Venta neta" value={moneyText(data.saleAmount)} testId="summary-sale-amount" />
+          <SummaryItem label="IVA de venta" value={moneyText(data.saleTax)} />
+          <SummaryItem label="Total contratado" value={moneyText(data.saleTotal)} testId="summary-sale-total" />
+          <SummaryItem label="Cobrado" value={moneyText(data.collected)} testId="summary-collected" />
+          <SummaryItem label="Saldo pendiente" value={moneyText(data.receivable)} testId="summary-receivable" emphasis />
+        </dl>
+      </Panel>
+
+      <Panel title="Costo y margen" description="Presupuesto, gasto proyectado y margen.">
+        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SummaryItem label="Presupuesto" value={moneyText(data.budgetAmount)} testId="summary-budget" />
+          <SummaryItem label="Costo directo" value={moneyText(data.directCost)} testId="summary-direct-cost" />
           <SummaryItem
-            label="Margen proyectado"
-            value={
-              data.projectedMarginAmount === null
-                ? "Desconocido"
-                : `$${data.projectedMarginAmount}${data.projectedMarginPct !== null ? ` (${data.projectedMarginPct}%)` : ""}`
-            }
-            testId="summary-margin"
+            label="Costo restante estimado"
+            value={moneyText(data.remainingCostEstimate)}
+            testId="summary-remaining-estimate"
           />
-        )}
-      </dl>
-    </section>
+          <SummaryItem label="Costo proyectado" value={moneyText(data.projectedCost)} testId="summary-projected-cost" />
+          {project.status === "CLOSED" ? (
+            <SummaryItem label="Margen final" value={moneyText(data.finalMarginAmount)} testId="summary-margin" />
+          ) : (
+            <SummaryItem
+              label="Margen proyectado"
+              value={
+                data.projectedMarginAmount === null
+                  ? "Desconocido"
+                  : `$${data.projectedMarginAmount}${data.projectedMarginPct !== null ? ` (${data.projectedMarginPct}%)` : ""}`
+              }
+              testId="summary-margin"
+              emphasis
+            />
+          )}
+        </dl>
+      </Panel>
+    </div>
   );
 }
 
-function SummaryItem({ label, value, testId }: { label: string; value: string; testId?: string }) {
+function SummaryItem({
+  label,
+  value,
+  testId,
+  emphasis = false,
+}: {
+  label: string;
+  value: string;
+  testId?: string;
+  emphasis?: boolean;
+}) {
   const unknown = value === "Desconocido";
   return (
-    <div>
-      <dt className="text-muted-foreground text-sm">{label}</dt>
-      <dd className={`mt-1 font-medium tnum ${unknown ? "text-muted-foreground italic" : ""}`} data-testid={testId}>
-        {value}
-      </dd>
-    </div>
+    <Stat
+      label={label}
+      value={
+        <span className={unknown ? "text-muted-foreground text-[15px] font-medium italic" : undefined}>{value}</span>
+      }
+      testId={testId}
+      emphasis={emphasis && !unknown}
+    />
   );
 }
 
@@ -293,44 +348,38 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="bg-surface space-y-4 rounded-lg border p-4" data-testid="project-edit-form" noValidate>
-      <h2 className="font-medium">Editar proyecto</h2>
-      {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
-      {saved && (
-        <Alert severity="info" data-testid="project-edit-saved">
-          Cambios guardados.
-        </Alert>
-      )}
-      <Field label="Nombre" error={errors.name?.message}>
-        <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
-      </Field>
-      <Field label="Fecha de entrega" error={errors.dueDate?.message}>
-        <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
-      </Field>
-      <Button type="submit" busy={isSubmitting || update.isPending} data-testid="project-edit-submit">
-        Guardar cambios
-      </Button>
-    </form>
+    <Panel
+      className="max-w-2xl"
+      title="Editar proyecto"
+      description="Nombre y fecha de entrega."
+      bodyClassName="space-y-4"
+    >
+      <form onSubmit={handleSubmit(onSubmit)} data-testid="project-edit-form" noValidate>
+        {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
+        {saved && (
+          <SuccessNote data-testid="project-edit-saved">Cambios guardados.</SuccessNote>
+        )}
+        <div className="space-y-4">
+          <Field label="Nombre" error={errors.name?.message}>
+            <Input
+              data-testid="project-edit-name"
+              aria-invalid={errors.name ? true : undefined}
+              {...register("name")}
+            />
+          </Field>
+          <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+            <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
+          </Field>
+          <Button type="submit" busy={isSubmitting || update.isPending} data-testid="project-edit-submit">
+            Guardar cambios
+          </Button>
+        </div>
+      </form>
+    </Panel>
   );
 }
 
-// ─── Edición financiera (endpoint /financial; campos según estado) ───
-
-/** En DELIVERED el backend solo acepta remainingCostEstimate (D-U07-01);
- *  en CLOSED/CANCELLED no admite cambios financieros. */
-function financialFieldsForStatus(status: ProjectStatus): {
-  priceEditable: boolean;
-  estimateEditable: boolean;
-  note: string | null;
-} {
-  if (status === "CLOSED" || status === "CANCELLED") {
-    return { priceEditable: false, estimateEditable: false, note: "El proyecto está cerrado o cancelado: no admite cambios financieros." };
-  }
-  if (status === "DELIVERED") {
-    return { priceEditable: false, estimateEditable: true, note: "Proyecto entregado: solo se puede actualizar la estimación de costo restante." };
-  }
-  return { priceEditable: true, estimateEditable: true, note: null };
-}
+// ─── Edición financiera (permiso projects:financial) ───
 
 function EditFinancialForm({
   id,
@@ -341,7 +390,6 @@ function EditFinancialForm({
   status: ProjectStatus;
   financial: Extract<Project, { saleAmount: string }>;
 }) {
-  const fields = financialFieldsForStatus(status);
   const mutation = useUpdateProjectFinancial();
   const [saved, setSaved] = useState(false);
   const {
@@ -354,66 +402,101 @@ function EditFinancialForm({
       saleAmount: typeof financial.saleAmount === "string" ? financial.saleAmount : "",
       saleTax: typeof financial.saleTax === "string" ? financial.saleTax : "",
       budgetAmount: typeof financial.budgetAmount === "string" ? financial.budgetAmount : "",
-      remainingCostEstimate: typeof financial.remainingCostEstimate === "string" ? financial.remainingCostEstimate : "",
+      remainingCostEstimate:
+        typeof financial.remainingCostEstimate === "string" ? financial.remainingCostEstimate : "",
     },
   });
 
+  const fields = {
+    priceEditable: status === "DRAFT" || status === "ACTIVE",
+    estimateEditable: status === "ACTIVE" || status === "ON_HOLD",
+    note:
+      status === "DRAFT" || status === "ACTIVE"
+        ? "La venta y el IVA solo son editables mientras el proyecto está en borrador o activo."
+        : status === "ON_HOLD" || status === "DELIVERED"
+          ? "Solo puede editarse la estimación de costo restante; la venta queda congelada."
+          : "El proyecto está cerrado: no admite cambios financieros.",
+  };
+
   async function onSubmit(values: FinancialEditForm) {
     setSaved(false);
-    // Solo se envían los campos editables en el estado actual; el backend
-    // rechazaría la solicitud completa si llegara un campo bloqueado.
-    const input: Record<string, string> = {};
-    if (fields.priceEditable) {
-      if (values.saleAmount) input.saleAmount = values.saleAmount;
-      if (values.saleTax) input.saleTax = values.saleTax;
-      if (values.budgetAmount) input.budgetAmount = values.budgetAmount;
-    }
-    if (fields.estimateEditable && values.remainingCostEstimate) {
-      input.remainingCostEstimate = values.remainingCostEstimate;
-    }
-    await mutation.mutateAsync({ id, input });
+    await mutation.mutateAsync({
+      id,
+      input: {
+        ...(fields.priceEditable
+          ? { saleAmount: values.saleAmount, saleTax: values.saleTax }
+          : {}),
+        ...(fields.estimateEditable ? { remainingCostEstimate: values.remainingCostEstimate } : {}),
+        ...(fields.priceEditable ? { budgetAmount: values.budgetAmount } : {}),
+      },
+    });
     setSaved(true);
-  }
-
-  if (!fields.priceEditable && !fields.estimateEditable) {
-    return (
-      <section className="bg-surface rounded-lg border p-4">
-        <h2 className="font-medium">Edición financiera</h2>
-        <Alert severity="info" data-testid="financial-edit-locked">{fields.note}</Alert>
-      </section>
-    );
   }
 
   const moneyPattern = { pattern: /^\d+(\.\d{1,2})?$/ } as const;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="bg-surface space-y-4 rounded-lg border p-4" data-testid="financial-edit-form" noValidate>
-      <h2 className="font-medium">Edición financiera</h2>
-      {fields.note && <Alert severity="info">{fields.note}</Alert>}
-      {mutation.isError && <Alert severity="error">{errorText(mutation.error)}</Alert>}
-      {saved && <Alert severity="info" data-testid="financial-edit-saved">Cambios financieros guardados.</Alert>}
-      {fields.priceEditable && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Venta neta" error={errors.saleAmount?.message}>
-            <Input data-testid="financial-edit-sale-amount" inputMode="decimal" {...register("saleAmount", moneyPattern)} aria-invalid={errors.saleAmount ? true : undefined} />
-          </Field>
-          <Field label="IVA de venta" error={errors.saleTax?.message}>
-            <Input data-testid="financial-edit-sale-tax" inputMode="decimal" {...register("saleTax", moneyPattern)} aria-invalid={errors.saleTax ? true : undefined} />
-          </Field>
-          <Field label="Presupuesto" error={errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
-            <Input data-testid="financial-edit-budget" inputMode="decimal" {...register("budgetAmount", moneyPattern)} aria-invalid={errors.budgetAmount ? true : undefined} />
-          </Field>
+    <Panel
+      className="max-w-2xl"
+      title="Edición financiera"
+      description="Importe de venta, presupuesto y estimación de costo restante."
+      bodyClassName="space-y-4"
+    >
+      <form onSubmit={handleSubmit(onSubmit)} data-testid="financial-edit-form" noValidate>
+        {fields.note && <Alert severity="info">{fields.note}</Alert>}
+        {mutation.isError && <Alert severity="error">{errorText(mutation.error)}</Alert>}
+        {saved && (
+          <SuccessNote data-testid="financial-edit-saved">Cambios financieros guardados.</SuccessNote>
+        )}
+        <div className="space-y-4">
+          {fields.priceEditable && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Venta neta" error={errors.saleAmount?.message}>
+                <Input
+                  data-testid="financial-edit-sale-amount"
+                  inputMode="decimal"
+                  {...register("saleAmount", moneyPattern)}
+                  aria-invalid={errors.saleAmount ? true : undefined}
+                />
+              </Field>
+              <Field label="IVA de venta" error={errors.saleTax?.message}>
+                <Input
+                  data-testid="financial-edit-sale-tax"
+                  inputMode="decimal"
+                  {...register("saleTax", moneyPattern)}
+                  aria-invalid={errors.saleTax ? true : undefined}
+                />
+              </Field>
+              <Field label="Presupuesto" error={errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
+                <Input
+                  data-testid="financial-edit-budget"
+                  inputMode="decimal"
+                  {...register("budgetAmount", moneyPattern)}
+                  aria-invalid={errors.budgetAmount ? true : undefined}
+                />
+              </Field>
+            </div>
+          )}
+          {fields.estimateEditable && (
+            <Field
+              label="Estimación de costo restante"
+              error={errors.remainingCostEstimate?.message}
+              hint="Vacío = desconocido (no se modifica)"
+            >
+              <Input
+                data-testid="financial-edit-remaining"
+                inputMode="decimal"
+                {...register("remainingCostEstimate", moneyPattern)}
+                aria-invalid={errors.remainingCostEstimate ? true : undefined}
+              />
+            </Field>
+          )}
+          <Button type="submit" busy={isSubmitting || mutation.isPending} data-testid="financial-edit-submit">
+            Guardar cambios financieros
+          </Button>
         </div>
-      )}
-      {fields.estimateEditable && (
-        <Field label="Estimación de costo restante" error={errors.remainingCostEstimate?.message} hint="Vacío = desconocido (no se modifica)">
-          <Input data-testid="financial-edit-remaining" inputMode="decimal" {...register("remainingCostEstimate", moneyPattern)} aria-invalid={errors.remainingCostEstimate ? true : undefined} />
-        </Field>
-      )}
-      <Button type="submit" busy={isSubmitting || mutation.isPending} data-testid="financial-edit-submit">
-        Guardar cambios financieros
-      </Button>
-    </form>
+      </form>
+    </Panel>
   );
 }
 
@@ -426,14 +509,18 @@ function TransitionActions({ project, role, enabled }: { project: Project; role:
   const [confirming, setConfirming] = useState(false);
 
   const options = Object.entries(TRANSITIONS[project.status] ?? {}).filter(
-    ([, who]) => who === "ADMIN" ? role === "ADMIN" : role === "ADMIN" || role === "SUPERVISOR",
+    ([, who]) => (who === "ADMIN" ? role === "ADMIN" : role === "ADMIN" || role === "SUPERVISOR"),
   ) as [ProjectStatus, string][];
 
   if (!enabled || options.length === 0) {
     return <p className="text-muted-foreground text-sm">Sin acciones de estado disponibles para su rol.</p>;
   }
 
-  const reasonNeeded = target !== null && (REASON_REQUIRED[target] === true || project.status === "CLOSED" || (project.status === "DELIVERED" && target === "ACTIVE"));
+  const reasonNeeded =
+    target !== null &&
+    (REASON_REQUIRED[target] === true ||
+      project.status === "CLOSED" ||
+      (project.status === "DELIVERED" && target === "ACTIVE"));
 
   function start(status: ProjectStatus) {
     setTarget(status);
@@ -452,20 +539,34 @@ function TransitionActions({ project, role, enabled }: { project: Project; role:
       {transition.isError && <Alert severity="error">{errorText(transition.error)}</Alert>}
       <div className="flex flex-wrap gap-2">
         {options.map(([status]) => (
-          <Button key={status} variant="outline" onClick={() => start(status)} data-testid={`transition-to-${status}`} disabled={transition.isPending}>
+          <Button
+            key={status}
+            variant="outline"
+            onClick={() => start(status)}
+            data-testid={`transition-to-${status}`}
+            disabled={transition.isPending}
+          >
             {TRANSITION_LABELS[status]}
           </Button>
         ))}
       </div>
       {target && (
-        <div className="space-y-3 rounded-md border p-3" data-testid="transition-dialog">
+        <div
+          className="border-accent bg-accent-soft/40 space-y-3 rounded-md border-l-[3px] p-3"
+          data-testid="transition-dialog"
+        >
           <p className="text-sm font-medium">
             Cambiar estado a <strong>{TRANSITION_LABELS[target]}</strong>
             {confirming ? " — acción crítica, confirme para continuar." : "."}
           </p>
           {reasonNeeded && (
             <Field label="Motivo (obligatorio)" hint="Se registra en el historial de estados">
-              <Input data-testid="transition-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+              <Input
+                data-testid="transition-reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={500}
+              />
             </Field>
           )}
           <div className="flex flex-wrap gap-2">
@@ -479,7 +580,12 @@ function TransitionActions({ project, role, enabled }: { project: Project; role:
                 Aplicar
               </Button>
             )}
-            <Button variant="ghost" onClick={() => setTarget(null)} disabled={transition.isPending} data-testid="transition-cancel">
+            <Button
+              variant="ghost"
+              onClick={() => setTarget(null)}
+              disabled={transition.isPending}
+              data-testid="transition-cancel"
+            >
               Cancelar
             </Button>
           </div>
@@ -498,19 +604,26 @@ function HistorySection({ id, enabled }: { id: string; enabled: boolean }) {
   if (isError) return <Alert severity="warning">No se pudo cargar el historial.</Alert>;
   if (!data || data.length === 0) return <Alert severity="info">Sin eventos de estado registrados.</Alert>;
   return (
-    <section className="bg-surface rounded-lg border p-4" data-testid="status-history">
-      <h2 className="mb-3 font-medium">Historial de estados</h2>
-      <ol className="space-y-3">
-        {[...data].reverse().map((ev) => (
-          <li key={ev.id} className="text-sm">
-            <span className="font-medium">
-              {ev.fromStatus ? `${STATUS_LABELS[ev.fromStatus]} → ${STATUS_LABELS[ev.toStatus]}` : `Creación (${STATUS_LABELS[ev.toStatus]})`}
+    <Panel title="Historial de estados" description="Cambios de estado registrados del proyecto." data-testid="status-history">
+      <ol className="space-y-0">
+        {[...data].reverse().map((ev, index, arr) => (
+          <li key={ev.id} className="relative flex gap-3 pb-4 last:pb-0">
+            <span aria-hidden className="relative flex w-4 shrink-0 justify-center">
+              <span className="bg-accent absolute top-1 h-2.5 w-2.5 rounded-full" />
+              {index < arr.length - 1 && <span className="bg-border absolute top-3 bottom-0 w-px" />}
             </span>
-            <span className="text-muted-foreground"> · {dateText(ev.createdAt)}</span>
-            {ev.reason && <p className="text-muted-foreground mt-0.5">Motivo: {ev.reason}</p>}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">
+                {ev.fromStatus
+                  ? `${STATUS_LABELS[ev.fromStatus]} → ${STATUS_LABELS[ev.toStatus]}`
+                  : `Creación (${STATUS_LABELS[ev.toStatus]})`}
+              </p>
+              <p className="text-muted-foreground tnum mt-0.5 text-xs">{dateText(ev.createdAt)}</p>
+              {ev.reason && <p className="text-muted-foreground mt-1 text-sm">Motivo: {ev.reason}</p>}
+            </div>
           </li>
         ))}
       </ol>
-    </section>
+    </Panel>
   );
 }

@@ -123,8 +123,9 @@ test("sesión revocada por backend redirige a login", async ({ page, request }) 
   await page.waitForURL(`${BASE_URL}/`);
 
   // Revocar la sesión real vía REST con otra pestaña (contexto compartido)
+  // Nombre según entorno: __Host- en producción/HTTPS, plano en QA HTTP loopback (ADR-13 §4).
   const cookies = await page.context().cookies(BASE_URL);
-  const session = cookies.find((c) => c.name === "__Host-ioter_session");
+  const session = cookies.find((c) => c.name === "__Host-ioter_session" || c.name === "ioter_session");
   expect(session).toBeDefined();
   // El token no es legible por JS, pero sí está disponible para el BFF; usar el endpoint
   // del backend directamente exigiría el token — no está expuesto al navegador.
