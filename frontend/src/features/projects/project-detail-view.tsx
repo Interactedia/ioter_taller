@@ -11,6 +11,9 @@ import { Meter, PageHeader, Panel, Stat } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { ProductionTab } from "@/features/production/production-tab";
+import { useProductionItems } from "@/features/production/hooks";
+import { PaymentsTab } from "@/features/finance/payments-tab";
+import { ExpensesTab } from "@/features/finance/expenses-tab";
 import {
   useProjectDetail,
   useUpdateProject,
@@ -114,8 +117,8 @@ type TabKey = "resumen" | "produccion" | "cobros" | "gastos" | "horas" | "docume
 const TABS: { key: TabKey; label: string; enabled: boolean }[] = [
   { key: "resumen", label: "Resumen", enabled: true },
   { key: "produccion", label: "Producción", enabled: true },
-  { key: "cobros", label: "Cobros", enabled: false },
-  { key: "gastos", label: "Gastos", enabled: false },
+  { key: "cobros", label: "Cobros", enabled: true },
+  { key: "gastos", label: "Gastos", enabled: true },
   { key: "horas", label: "Horas", enabled: false },
   { key: "documentos", label: "Documentos", enabled: false },
   { key: "historial", label: "Historial", enabled: true },
@@ -246,7 +249,13 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
       {tab === "produccion" && (
         <ProductionTab projectId={project.id} user={user} projectStatus={project.status} />
       )}
-      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && (
+      {tab === "cobros" && (
+        <FinanceTabsBridge tab="cobros" projectId={project.id} user={user} />
+      )}
+      {tab === "gastos" && (
+        <FinanceTabsBridge tab="gastos" projectId={project.id} user={user} />
+      )}
+      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && tab !== "cobros" && tab !== "gastos" && (
         <Alert severity="info">Esta sección estará disponible próximamente.</Alert>
       )}
     </div>
@@ -254,6 +263,60 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
 }
 
 // ─── Resumen financiero (financial-summary real) ───
+
+/** Puente FE05: decide permisos y resumen financiero (solo ADMIN/FINANCE) para
+ *  las pestañas Cobros y Gastos; sin información financiera sin autorización. */
+function FinanceTabsBridge({ tab, projectId, user }: { tab: "cobros" | "gastos"; projectId: string; user: MeUser }) {
+  const canFinancial = roleHasPermission(user.role, "projects:financial");
+  const summary = useProjectFinancialSummary(projectId, canFinancial);
+  const financeData = canFinancial && summary.data ? summary.data : null;
+  const canPayments = roleHasPermission(user.role, "payments:read");
+  const canExpensesRead = roleHasPermission(user.role, "expenses:read");
+  const canExpensesWrite = roleHasPermission(user.role, "expenses:write");
+  const productionItems = useProductionItems(projectId, tab === "gastos" && roleHasPermission(user.role, "production:read"));
+
+  if (tab === "cobros") {
+    if (!canPayments) return <Alert severity="info">Su rol no permite consultar cobros.</Alert>;
+    return (
+      <PaymentsTab
+        projectId={projectId}
+        canWrite={roleHasPermission(user.role, "payments:write")}
+        canVoid={roleHasPermission(user.role, "payments:void")}
+        financialSummary={financeData ? { collected: financeData.collected, receivable: financeData.receivable } : null}
+      />
+    );
+  }
+  if (!canExpensesRead && !canExpensesWrite) {
+    return <Alert severity="info">Su rol no permite consultar gastos.</Alert>;
+  }
+  if (!canExpensesRead) {
+    // SUPERVISOR: registra su propio gasto (expenses:write); sin listados ni importes ajenos (ADR-03).
+    return (
+      <div className="space-y-4">
+        <Alert severity="info">Su rol no permite consultar el listado de gastos ni importes; puede registrar un gasto propio.</Alert>
+        <ExpensesTab
+          projectId={projectId}
+          canWrite
+          canPay={false}
+          canVoid={false}
+          items={productionItems.data ?? []}
+          financialSummary={null}
+          hideList
+        />
+      </div>
+    );
+  }
+  return (
+    <ExpensesTab
+      projectId={projectId}
+      canWrite={canExpensesWrite}
+      canPay={roleHasPermission(user.role, "expenses:pay")}
+      canVoid={roleHasPermission(user.role, "expenses:void")}
+      items={productionItems.data ?? []}
+      financialSummary={financeData ? { expenseCost: financeData.expenseCost } : null}
+    />
+  );
+}
 
 function FinancialSummarySection({ id, project, enabled }: { id: string; project: Project; enabled: boolean }) {
   const { data, isPending, isError } = useProjectFinancialSummary(id, enabled);

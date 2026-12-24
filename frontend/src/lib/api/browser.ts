@@ -95,6 +95,23 @@ export const browserApi = {
       request<unknown>(`/api/projects/${id}/transition`, { method: "POST", body: JSON.stringify(input) }),
     statusEvents: (id: string) => request<unknown>(`/api/projects/${id}/status-events`),
   },
+  expenseCatalogs: {
+    list: (catalog: "suppliers" | "categories") => request<unknown>(`/api/expense-catalogs/${catalog}`),
+  },
+  finance: {
+    listPayments: (projectId: string) => request<unknown>(`/api/projects/${projectId}/payments`),
+    createPayment: (projectId: string, input: unknown) =>
+      request<unknown>(`/api/projects/${projectId}/payments`, { method: "POST", body: JSON.stringify(input) }),
+    voidPayment: (id: string, input: { reason: string }) =>
+      request<unknown>(`/api/payments/${id}/void`, { method: "POST", body: JSON.stringify(input) }),
+    listExpenses: (projectId: string) => request<unknown>(`/api/projects/${projectId}/expenses`),
+    createExpense: (projectId: string, input: unknown) =>
+      request<unknown>(`/api/projects/${projectId}/expenses`, { method: "POST", body: JSON.stringify(input) }),
+    markExpensePaid: (id: string, input: { paidOn: string }) =>
+      request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),
+    voidExpense: (id: string, input: { reason: string }) =>
+      request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),
+  },
   templates: {
     list: () => request<unknown>("/api/templates?active=true"),
   },

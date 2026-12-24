@@ -31,6 +31,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "production:read",
     "production:write",
     "templates:read",
+    "payments:read",
+    "payments:write",
+    "payments:void",
+    "expenses:read",
+    "expenses:write",
+    "expenses:pay",
+    "expenses:void",
   ],
   SUPERVISOR: [
     "customers:read",
@@ -40,8 +47,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "production:read",
     "production:write",
     "templates:read",
+    "expenses:write",
   ],
-  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial", "production:read", "templates:read"],
+  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial", "production:read", "templates:read", "payments:read", "payments:write", "payments:void", "expenses:read", "expenses:write", "expenses:pay", "expenses:void"],
   VIEWER: ["customers:read", "projects:read", "production:read", "templates:read"],
 };
 

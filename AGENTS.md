@@ -57,6 +57,7 @@ Consultar ADR-04, ADR-05, ADR-06 y ADR-07 para contratos completos; estas reglas
 - Cada unidad: ejecutar recorrido principal, comprobar resultados esperados y observados, persistencia, caso negativo material y regresiones afectadas. Priorizar permisos, integridad, concurrencia e idempotencia donde corresponda.
 - Mantener una línea base pequeña de recorridos reales reutilizables. Ejecutar QA integral en U10; no ejecutar toda la suite por rutina si el impacto no lo exige.
 - Build/typecheck son guardrails, no evidencia funcional. No declarar VERIFIED si faltan servicios reales, se usaron simulaciones o no se ejercitó la ruta activa. No inventar resultados ni ocultar fallos.
+- Política de Playwright aprobada por el propietario: Playwright solo puede utilizarse para reproducir, diagnosticar o verificar la corrección de un bug concreto. No ejecutar Playwright rutinariamente. No crear nuevas pruebas E2E. No repetir suites anteriores. No sustituirlas por automatización extensa mediante Chrome DevTools. FE10 será aceptación funcional manual. Preservar las pruebas existentes.
 
 ## 7. Roadmap y aceptación
 | Unidad | Entrega observable |

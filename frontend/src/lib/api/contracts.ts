@@ -122,6 +122,34 @@ export const setTaskStatusSchema = z.strictObject({
   status: z.enum(["PENDING", "IN_PROGRESS", "DONE"]),
 });
 
+// ---------- Cobros (espejo de backend/src/payments/dto/payment.dto.ts) ----------
+export const createPaymentSchema = z.strictObject({
+  clientRequestId: z.string().uuid(),
+  amount: money,
+  paidOn: isoDate,
+  method: z.enum(["TRANSFER", "CASH", "CARD", "OTHER"]),
+  reference: optionalText(200),
+  notes: optionalText(500),
+});
+export const voidPaymentSchema = z.strictObject({ reason });
+
+// ---------- Gastos (espejo de backend/src/expenses/dto/expense.dto.ts) ----------
+export const createExpenseSchema = z.strictObject({
+  clientRequestId: z.string().uuid(),
+  categoryId: z.string().uuid(),
+  description: z.string().min(1).max(500),
+  netAmount: money,
+  taxAmount: money,
+  nonRecoverableTax: money.optional(),
+  incurredOn: isoDate,
+  paidOn: isoDate.optional(),
+  supplierId: z.string().uuid().optional(),
+  itemId: z.string().uuid().optional(),
+  reference: optionalText(200),
+});
+export const markExpensePaidSchema = z.strictObject({ paidOn: isoDate });
+export const voidExpenseSchema = z.strictObject({ reason });
+
 /** Campos de búsqueda permitidos por endpoint (ADR-13 §BFF: sin proxy abierto). */
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
