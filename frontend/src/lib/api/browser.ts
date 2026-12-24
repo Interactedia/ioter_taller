@@ -112,6 +112,28 @@ export const browserApi = {
     voidExpense: (id: string, input: { reason: string }) =>
       request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),
   },
+  workers: {
+    list: (query = "") => request<unknown>(`/api/workers${query}`),
+    get: (id: string) => request<unknown>(`/api/workers/${id}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/workers", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    deactivate: (id: string) =>
+      request<unknown>(`/api/workers/${id}/deactivate`, { method: "POST" }),
+    listRates: (id: string) => request<unknown>(`/api/workers/${id}/rates`),
+    createRate: (id: string, input: { effectiveFrom: string; hourlyRate: string }) =>
+      request<unknown>(`/api/workers/${id}/rates`, { method: "POST", body: JSON.stringify(input) }),
+    listTimeEntries: (id: string, query = "") => request<unknown>(`/api/workers/${id}/time-entries${query}`),
+  },
+  timeEntries: {
+    listByProject: (projectId: string, query = "") =>
+      request<unknown>(`/api/projects/${projectId}/time-entries${query}`),
+    create: (projectId: string, input: unknown) =>
+      request<unknown>(`/api/projects/${projectId}/time-entries`, { method: "POST", body: JSON.stringify(input) }),
+    void: (id: string, input: { reason: string }) =>
+      request<unknown>(`/api/time-entries/${id}/void`, { method: "POST", body: JSON.stringify(input) }),
+  },
   templates: {
     list: () => request<unknown>("/api/templates?active=true"),
   },

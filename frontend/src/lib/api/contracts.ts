@@ -150,7 +150,37 @@ export const createExpenseSchema = z.strictObject({
 export const markExpensePaidSchema = z.strictObject({ paidOn: isoDate });
 export const voidExpenseSchema = z.strictObject({ reason });
 
+// ---------- Trabajadores (espejo de backend/src/workers/dto/*.ts) ----------
+export const createWorkerSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  specialty: optionalText(200),
+});
+
+export const updateWorkerSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  specialty: optionalText(200),
+});
+
+export const createWorkerRateSchema = z.strictObject({
+  effectiveFrom: isoDate,
+  hourlyRate: money,
+});
+
+export const createTimeEntrySchema = z.strictObject({
+  clientRequestId: z.string().uuid(),
+  workerId: z.string().uuid(),
+  workedOn: isoDate,
+  minutes: z.number().int().min(1).max(1440),
+  itemId: z.string().uuid().optional(),
+  stageId: z.string().uuid().optional(),
+  notes: optionalText(500),
+});
+
+export const voidTimeEntrySchema = z.strictObject({ reason });
+
 /** Campos de búsqueda permitidos por endpoint (ADR-13 §BFF: sin proxy abierto). */
+export const WORKER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
+export const TIME_ENTRY_QUERY_KEYS = ["page", "limit", "workerId", "itemId", "stageId", "from", "to", "voided"] as const;
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
 export const TEMPLATE_QUERY_KEYS = ["q", "active"] as const;

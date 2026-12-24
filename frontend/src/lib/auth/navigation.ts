@@ -38,6 +38,14 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "expenses:write",
     "expenses:pay",
     "expenses:void",
+    "workers:read",
+    "workers:write",
+    "workers:deactivate",
+    "worker-rates:read",
+    "worker-rates:write",
+    "time-entries:read",
+    "time-entries:write",
+    "time-entries:void",
   ],
   SUPERVISOR: [
     "customers:read",
@@ -48,15 +56,20 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "production:write",
     "templates:read",
     "expenses:write",
+    "workers:read",
+    "workers:write",
+    "time-entries:read",
+    "time-entries:write",
   ],
-  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial", "production:read", "templates:read", "payments:read", "payments:write", "payments:void", "expenses:read", "expenses:write", "expenses:pay", "expenses:void"],
-  VIEWER: ["customers:read", "projects:read", "production:read", "templates:read"],
+  FINANCE: ["customers:read", "customers:write", "projects:read", "projects:create", "projects:financial", "production:read", "templates:read", "payments:read", "payments:write", "payments:void", "expenses:read", "expenses:write", "expenses:pay", "expenses:void", "workers:read", "worker-rates:read", "time-entries:read"],
+  VIEWER: ["customers:read", "projects:read", "production:read", "templates:read", "workers:read", "time-entries:read"],
 };
 
 // FE02: módulos con UI real. Sin enlaces falsos (ADR-13 §6).
 export const NAV_ITEMS: NavItem[] = [
   { href: "/customers", label: "Clientes", permission: "customers:read" },
   { href: "/projects", label: "Proyectos", permission: "projects:read" },
+  { href: "/workers", label: "Trabajadores", permission: "workers:read" },
 ];
 
 export function roleHasPermission(role: Role, permission: string): boolean {

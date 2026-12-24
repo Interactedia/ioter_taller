@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Factory, LayoutDashboard, Menu, Users, X } from "lucide-react";
+import { Factory, LayoutDashboard, Menu, Users, HardHat, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
 import { ROLE_LABELS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
@@ -13,6 +13,7 @@ const SECTIONS = [
   { href: "/", label: "Inicio", icon: LayoutDashboard, permission: null },
   { href: "/customers", label: "Clientes", icon: Users, permission: "customers:read" },
   { href: "/projects", label: "Proyectos", icon: Factory, permission: "projects:read" },
+  { href: "/workers", label: "Trabajadores", icon: HardHat, permission: "workers:read" },
 ] as const;
 
 function initials(name: string) {
@@ -29,6 +30,8 @@ function sectionLabel(pathname: string) {
   if (pathname.startsWith("/customers")) return "Clientes";
   if (pathname.startsWith("/projects/")) return "Expediente de proyecto";
   if (pathname.startsWith("/projects")) return "Proyectos";
+  if (pathname.startsWith("/workers/")) return "Trabajador";
+  if (pathname.startsWith("/workers")) return "Trabajadores";
   return "Inicio";
 }
 

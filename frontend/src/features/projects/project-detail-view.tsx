@@ -14,6 +14,7 @@ import { ProductionTab } from "@/features/production/production-tab";
 import { useProductionItems } from "@/features/production/hooks";
 import { PaymentsTab } from "@/features/finance/payments-tab";
 import { ExpensesTab } from "@/features/finance/expenses-tab";
+import { TimeEntriesTab } from "@/features/production/time-entries-tab";
 import {
   useProjectDetail,
   useUpdateProject,
@@ -119,7 +120,7 @@ const TABS: { key: TabKey; label: string; enabled: boolean }[] = [
   { key: "produccion", label: "Producción", enabled: true },
   { key: "cobros", label: "Cobros", enabled: true },
   { key: "gastos", label: "Gastos", enabled: true },
-  { key: "horas", label: "Horas", enabled: false },
+  { key: "horas", label: "Horas", enabled: true },
   { key: "documentos", label: "Documentos", enabled: false },
   { key: "historial", label: "Historial", enabled: true },
 ];
@@ -255,7 +256,8 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
       {tab === "gastos" && (
         <FinanceTabsBridge tab="gastos" projectId={project.id} user={user} />
       )}
-      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && tab !== "cobros" && tab !== "gastos" && (
+      {tab === "horas" && <HoursTabBridge projectId={project.id} user={user} projectStatus={project.status} />}
+      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && tab !== "cobros" && tab !== "gastos" && tab !== "horas" && (
         <Alert severity="info">Esta sección estará disponible próximamente.</Alert>
       )}
     </div>
@@ -318,8 +320,39 @@ function FinanceTabsBridge({ tab, projectId, user }: { tab: "cobros" | "gastos";
   );
 }
 
-function FinancialSummarySection({ id, project, enabled }: { id: string; project: Project; enabled: boolean }) {
-  const { data, isPending, isError } = useProjectFinancialSummary(id, enabled);
+/** Puente FE06: permisos de horas + costo laboral (solo ADMIN/FINANCE) para la pestaña Horas. */
+function HoursTabBridge({ projectId, user, projectStatus }: { projectId: string; user: MeUser; projectStatus: ProjectStatus }) {
+  const canRead = roleHasPermission(user.role, "time-entries:read");
+  const canWrite = roleHasPermission(user.role, "time-entries:write");
+  const canVoid = roleHasPermission(user.role, "time-entries:void");
+  const canFinancial = roleHasPermission(user.role, "projects:financial");
+  const summary = useProjectFinancialSummary(projectId, canFinancial);
+  const laborCost = canFinancial && summary.data ? summary.data.laborCost : null;
+  const productionItems = useProductionItems(projectId, roleHasPermission(user.role, "production:read"));
+
+  const items = (productionItems.data as Array<{ id: string; name: string; stages?: Array<{ id: string; name: string }> }> | undefined ?? []).map((i) => ({
+    id: i.id,
+    name: i.name,
+    stages: i.stages ?? [],
+  }));
+
+  if (!canRead && !canWrite) return <Alert severity="info">Su rol no permite consultar horas.</Alert>;
+  if (!canRead) return <Alert severity="info">Su rol no permite consultar el listado de horas.</Alert>;
+
+  const locked = projectStatus === "CLOSED" || projectStatus === "CANCELLED";
+  return (
+    <TimeEntriesTab
+      projectId={projectId}
+      items={items}
+      canWrite={canWrite}
+      canVoid={canVoid}
+      laborCost={laborCost}
+      projectLocked={locked}
+    />
+  );
+}
+
+function FinancialSummarySection({ id, project, enabled }: { id: string; project: Project; enabled: boolean }) {  const { data, isPending, isError } = useProjectFinancialSummary(id, enabled);
 
   if (!enabled) return null;
   if (isPending) return <Spinner label="Cargando resumen financiero…" />;
