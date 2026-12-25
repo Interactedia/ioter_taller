@@ -160,6 +160,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/project-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conteos de proyectos por cliente: total historico, activos y entregados/cerrados. */
+        get: operations["CustomersController_projectCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}": {
         parameters: {
             query?: never;
@@ -1035,6 +1052,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/project-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serie por proyecto para graficas: avance, cobrado, venta, costo directo y horas; campos monetarios solo ADMIN y FINANCE. */
+        get: operations["DashboardController_projectSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/live": {
         parameters: {
             query?: never;
@@ -1135,6 +1169,25 @@ export interface components {
         };
         ResetPasswordDto: {
             newPassword: string;
+        };
+        CustomerProjectCountsDto: {
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * @description Total historico de proyectos registrados (incluye borradores y cancelados).
+             * @example 5
+             */
+            totalProjects: number;
+            /**
+             * @description Proyectos en estados operativos ACTIVE u ON_HOLD.
+             * @example 2
+             */
+            activeProjects: number;
+            /**
+             * @description Proyectos DELIVERED o CLOSED.
+             * @example 1
+             */
+            deliveredProjects: number;
         };
         CustomerDto: {
             /** Format: uuid */
@@ -2078,6 +2131,11 @@ export interface components {
              */
             id: string;
             /**
+             * @description Nombre real del trabajador o folio/nombre del proyecto.
+             * @example Juan Perez
+             */
+            name: string;
+            /**
              * @description Minutos vigentes (no anulados).
              * @example 480
              */
@@ -2112,6 +2170,68 @@ export interface components {
             byProject: components["schemas"]["DashboardWorkforceGroupDto"][];
             /** @description Costo laboral historico del periodo; solo ADMIN y FINANCE; null para otros roles. */
             laborCost: Record<string, never> | null;
+        };
+        DashboardProjectSeriesItemDto: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Folio del proyecto.
+             * @example 12
+             */
+            folio: string;
+            /**
+             * @description Nombre real del proyecto.
+             * @example Mobiliario lobby
+             */
+            name: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ON_HOLD" | "DELIVERED" | "CLOSED" | "CANCELLED";
+            /**
+             * @description Avance ponderado 0-100 (etapas SKIPPED y partidas canceladas excluidas); null si sin partidas.
+             * @example 45.50
+             */
+            progressPct: Record<string, never> | null;
+            /**
+             * @description Cobros vigentes (no anulados).
+             * @example 50000.00
+             */
+            collected: string;
+            /** @description Saldo pendiente: total contratado (venta neta + IVA) - cobros vigentes; null si sin contrato y sin cobros. */
+            receivable: Record<string, never> | null;
+            /**
+             * @description Venta neta contratada.
+             * @example 100000.00
+             */
+            saleAmount: string;
+            /**
+             * @description Costo directo actual: gastos vigentes neto+IVA no recuperable + laboral.
+             * @example 35000.00
+             */
+            directCost: string;
+            /**
+             * @description Gastos vigentes (neto + IVA no recuperable); solo ADMIN y FINANCE.
+             * @example 27000.00
+             */
+            expenseCost: Record<string, never>;
+            /** @description Costo laboral historico vigente; solo ADMIN y FINANCE; null para otros roles. */
+            laborCost: Record<string, never> | null;
+            /**
+             * @description Horas vigentes del proyecto (2 decimales); null si no hay registros.
+             * @example 40.00
+             */
+            hours: Record<string, never> | null;
+            /** @description Utilidad proyectada: venta neta - (costo directo + estimacion restante); null si falta estimacion o para roles sin costo. */
+            projectedMarginAmount: Record<string, never> | null;
+            /** @description Margen proyectado como porcentaje de venta neta; null si falta estimacion o venta neta es 0. */
+            projectedMarginPct: Record<string, never> | null;
+            /**
+             * @description Proyeccion conocida: true solo si existe estimacion de costo restante.
+             * @example true
+             */
+            estimateKnown: boolean;
+        };
+        DashboardProjectSeriesDto: {
+            items: components["schemas"]["DashboardProjectSeriesItemDto"][];
         };
     };
     responses: never;
@@ -2386,6 +2506,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerDto"];
+                };
+            };
+        };
+    };
+    CustomersController_projectCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerProjectCountsDto"][];
                 };
             };
         };
@@ -4172,6 +4311,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardWorkforceDto"];
+                };
+            };
+        };
+    };
+    DashboardController_projectSeries: {
+        parameters: {
+            query?: {
+                customerId?: string;
+                /** @description Estados a incluir; defecto ACTIVE, ON_HOLD, DELIVERED (ADR-06). */
+                status?: ("DRAFT" | "ACTIVE" | "ON_HOLD" | "DELIVERED" | "CLOSED" | "CANCELLED")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardProjectSeriesDto"];
                 };
             };
         };

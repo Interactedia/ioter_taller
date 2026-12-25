@@ -7,6 +7,8 @@ import {
   DashboardFinanceDto,
   DashboardFinanceQueryDto,
   DashboardOperationsDto,
+  DashboardProjectSeriesDto,
+  DashboardProjectSeriesQueryDto,
   DashboardWorkforceDto,
   DashboardWorkforceQueryDto,
 } from './dto/dashboard.dto';
@@ -46,5 +48,16 @@ export class DashboardController {
   @ApiOkResponse({ type: DashboardWorkforceDto })
   workforce(@Query() query: DashboardWorkforceQueryDto, @Req() request: AuthenticatedRequest): Promise<DashboardWorkforceDto> {
     return this.dashboard.workforce(query, request.user!.role);
+  }
+
+  @Get('project-series')
+  @RequirePermissions(Permission.DashboardOperationsRead)
+  @ApiOperation({
+    summary:
+      'Serie por proyecto para graficas: avance, cobrado, venta, costo directo y horas; campos monetarios solo ADMIN y FINANCE.',
+  })
+  @ApiOkResponse({ type: DashboardProjectSeriesDto })
+  projectSeries(@Query() query: DashboardProjectSeriesQueryDto, @Req() request: AuthenticatedRequest): Promise<DashboardProjectSeriesDto> {
+    return this.dashboard.projectSeries(query, request.user!.role);
   }
 }

@@ -186,6 +186,7 @@ export const browserApi = {
     operations: () => request<unknown>("/api/dashboard/operations"),
     finance: (query = "") => request<unknown>(`/api/dashboard/finance${query}`),
     workforce: (query = "") => request<unknown>(`/api/dashboard/workforce${query}`),
+    projectSeries: (query = "") => request<unknown>(`/api/dashboard/project-series${query}`),
   },
   documents: {
     list: (projectId: string, query = "") =>

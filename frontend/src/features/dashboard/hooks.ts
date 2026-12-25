@@ -6,6 +6,8 @@ import type { components } from "@/types/api-generated";
 export type DashboardOperations = components["schemas"]["DashboardOperationsDto"];
 export type DashboardFinance = components["schemas"]["DashboardFinanceDto"];
 export type DashboardWorkforce = components["schemas"]["DashboardWorkforceDto"];
+export type DashboardProjectSeries = components["schemas"]["DashboardProjectSeriesDto"];
+export type DashboardProjectSeriesItem = components["schemas"]["DashboardProjectSeriesItemDto"];
 
 /** El dashboard depende de proyectos, cobros, gastos y horas: cualquier mutación
  *  de esos recursos invalida sus indicadores (sin recalcular en cliente, ADR-04). */
@@ -34,5 +36,12 @@ export function useDashboardWorkforce(userId: string) {
   return useQuery({
     queryKey: ["dashboard", userId, "workforce"] as const,
     queryFn: () => browserApi.dashboard.workforce() as Promise<DashboardWorkforce>,
+  });
+}
+
+export function useDashboardProjectSeries(userId: string) {
+  return useQuery({
+    queryKey: ["dashboard", userId, "project-series"] as const,
+    queryFn: () => browserApi.dashboard.projectSeries() as Promise<DashboardProjectSeries>,
   });
 }

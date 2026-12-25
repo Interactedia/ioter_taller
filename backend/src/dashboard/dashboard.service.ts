@@ -7,6 +7,9 @@ import {
   DashboardFinanceDto,
   DashboardFinanceQueryDto,
   DashboardOperationsDto,
+  DashboardProjectSeriesDto,
+  DashboardProjectSeriesItemDto,
+  DashboardProjectSeriesQueryDto,
   DashboardWorkforceDto,
   DashboardWorkforceGroupDto,
   DashboardWorkforceQueryDto,
@@ -165,30 +168,33 @@ export class DashboardService {
           ${customerFilter}
           ${periodFilter}
       `,
-      this.prisma.$queryRaw<{ id: string; minutes: bigint; labor_cost: Prisma.Decimal }[]>`
+      this.prisma.$queryRaw<{ id: string; name: string; minutes: bigint; labor_cost: Prisma.Decimal }[]>`
         SELECT te.worker_id AS id,
+               w.name AS name,
                SUM(te.minutes)::bigint AS minutes
-               ${laborSelect}
+                ${laborSelect}
         FROM time_entries te
         JOIN projects p ON p.id = te.project_id
+        JOIN workers w ON w.id = te.worker_id
         WHERE te.voided_at IS NULL
           AND p.status::text = ANY(${statuses}::text[])
           ${customerFilter}
           ${periodFilter}
-        GROUP BY te.worker_id
+        GROUP BY te.worker_id, w.name
         ORDER BY minutes DESC, te.worker_id
       `,
-      this.prisma.$queryRaw<{ id: string; minutes: bigint; labor_cost: Prisma.Decimal }[]>`
+      this.prisma.$queryRaw<{ id: string; name: string; minutes: bigint; labor_cost: Prisma.Decimal }[]>`
         SELECT te.project_id AS id,
+               p.name AS name,
                SUM(te.minutes)::bigint AS minutes
-               ${laborSelect}
+                ${laborSelect}
         FROM time_entries te
         JOIN projects p ON p.id = te.project_id
         WHERE te.voided_at IS NULL
           AND p.status::text = ANY(${statuses}::text[])
           ${customerFilter}
           ${periodFilter}
-        GROUP BY te.project_id
+        GROUP BY te.project_id, p.name
         ORDER BY minutes DESC, te.project_id
       `,
     ]);
@@ -196,8 +202,9 @@ export class DashboardService {
     if (!totalRow) {
       throw new AppException(HttpStatus.INTERNAL_SERVER_ERROR, 'DASHBOARD_QUERY_FAILED', 'La consulta de dashboard no devolvio resultados');
     }
-    const toGroup = (row: { id: string; minutes: bigint; labor_cost: Prisma.Decimal }): DashboardWorkforceGroupDto => ({
+    const toGroup = (row: { id: string; name: string; minutes: bigint; labor_cost: Prisma.Decimal }): DashboardWorkforceGroupDto => ({
       id: row.id,
+      name: row.name,
       minutes: String(row.minutes),
       hours: (Number(row.minutes) / 60).toFixed(2),
       laborCost: includeCost ? row.labor_cost.toFixed(2) : null,
@@ -210,5 +217,97 @@ export class DashboardService {
       byProject: byProject.map(toGroup),
       laborCost: includeCost ? totalRow.total_labor_cost.toFixed(2) : null,
     };
+  }
+
+  /**
+   * Serie por proyecto para las graficas del dashboard (UX03). Extension aditiva:
+   * mismas reglas de vigencia y costo que finance/financialSummary. Avance ponderado
+   * excluyendo SKIPPED y partidas canceladas (ADR-07), calculado en SQL para evitar N+1.
+   * Campos monetarios (expenseCost, laborCost, margen) solo para ADMIN/FINANCE.
+   */
+  async projectSeries(
+    query: DashboardProjectSeriesQueryDto,
+    role: Role,
+  ): Promise<DashboardProjectSeriesDto> {
+    const financial = roleHasPermission(role, Permission.WorkerRatesRead);
+    const statuses =
+      query.status !== undefined && query.status.length > 0
+        ? query.status
+        : DashboardService.DEFAULT_FINANCE_STATUSES;
+    const customerFilter = query.customerId === undefined ? Prisma.empty : Prisma.sql`AND p.customer_id = ${query.customerId}::uuid`;
+    // Avance ponderado por proyecto con una sola consulta agregada: suma de pesos
+    // aplicables y avance ponderado, excluyendo SKIPPED y partidas canceladas (ADR-07).
+    const rows = await this.prisma.$queryRaw<
+      {
+        id: string;
+        folio: string;
+        name: string;
+        status: ProjectStatus;
+        progress_pct: Prisma.Decimal | null;
+        collected: Prisma.Decimal;
+        sale_amount: Prisma.Decimal;
+        sale_tax: Prisma.Decimal;
+        expense_cost: Prisma.Decimal;
+        labor_cost: Prisma.Decimal;
+        remaining_cost_estimate: Prisma.Decimal | null;
+        worked_minutes: bigint;
+      }[]
+    >`
+      SELECT p.id::text,
+             p.folio::text AS folio,
+             p.name,
+             p.status,
+             (SELECT CASE WHEN SUM(s.weight) FILTER (WHERE s.status <> 'SKIPPED') > 0
+                   THEN ROUND(SUM(s.weight * s.progress) FILTER (WHERE s.status <> 'SKIPPED')::numeric
+                              / SUM(s.weight) FILTER (WHERE s.status <> 'SKIPPED'), 2)
+              END
+       FROM project_items i
+       JOIN project_stages s ON s.item_id = i.id
+       WHERE i.project_id = p.id AND i.status <> 'CANCELLED') AS progress_pct,
+             COALESCE((SELECT SUM(amount) FROM payments WHERE project_id = p.id AND voided_at IS NULL), 0) AS collected,
+             p.sale_amount,
+             p.sale_tax,
+             COALESCE((SELECT SUM(net_amount + non_recoverable_tax) FROM expenses WHERE project_id = p.id AND voided_at IS NULL), 0) AS expense_cost,
+             COALESCE((SELECT SUM(labor_cost) FROM time_entries WHERE project_id = p.id AND voided_at IS NULL), 0) AS labor_cost,
+             p.remaining_cost_estimate,
+              (SELECT COALESCE(SUM(te.minutes), 0) FROM time_entries te WHERE te.project_id = p.id AND te.voided_at IS NULL)::bigint AS worked_minutes
+      FROM projects p
+      WHERE p.status::text = ANY(${statuses}::text[])
+        ${customerFilter}
+      ORDER BY p.folio
+    `;
+    const items: DashboardProjectSeriesItemDto[] = rows.map((row) => {
+      const directCost = row.expense_cost.add(row.labor_cost);
+      // Saldo pendiente sobre total contratado (venta neta + IVA), igual que finance();
+      // null solo si no hay contrato (venta neta 0 y sin cobros).
+      const saleTotal = row.sale_amount.add(row.sale_tax);
+      const receivable = row.sale_amount.isZero() && row.collected.isZero() ? null : saleTotal.minus(row.collected);
+      // Utilidad proyectada: venta neta - (costo directo + estimacion restante);
+      // null si falta la estimacion (nunca cero), misma regla que finance() (ADR-06).
+      const projectedCost = row.remaining_cost_estimate === null ? null : directCost.add(row.remaining_cost_estimate);
+      const projectedMargin = projectedCost === null ? null : row.sale_amount.minus(projectedCost);
+      return {
+        id: row.id,
+        folio: row.folio,
+        name: row.name,
+        status: row.status,
+        progressPct: row.progress_pct === null ? null : row.progress_pct.toFixed(2),
+        collected: row.collected.toFixed(2),
+        receivable: receivable?.toFixed(2) ?? null,
+        saleAmount: row.sale_amount.toFixed(2),
+        directCost: directCost.toFixed(2),
+        expenseCost: financial ? row.expense_cost.toFixed(2) : null,
+        laborCost: financial ? row.labor_cost.toFixed(2) : null,
+        hours: row.worked_minutes > 0n ? (Number(row.worked_minutes) / 60).toFixed(2) : null,
+        // Utilidad proyectada (venta neta - costo directo - estimacion restante); null sin estimacion, solo ADMIN/FINANCE.
+        projectedMarginAmount: financial ? projectedMargin?.toFixed(2) ?? null : null,
+        projectedMarginPct:
+          financial && projectedMargin !== null && !row.sale_amount.isZero()
+            ? projectedMargin.dividedBy(row.sale_amount).times(100).toFixed(2)
+            : null,
+        estimateKnown: row.remaining_cost_estimate !== null,
+      };
+    });
+    return { items };
   }
 }
