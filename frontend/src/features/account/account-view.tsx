@@ -7,6 +7,8 @@ import { Button, Field, PasswordInput, Alert } from "@/components/ui/primitives"
 import { Badge } from "@/components/ui/table";
 import { PageHeader, Panel } from "@/components/ui/ds";
 import { browserApi, clearCsrfToken, type MeUser } from "@/lib/api/browser";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 import { ROLE_LABELS } from "@/lib/auth/navigation";
 
 const schema = z
@@ -18,18 +20,10 @@ const schema = z
   .refine((v) => v.newPassword === v.confirm, { path: ["confirm"], message: "Las contraseñas no coinciden" });
 type Form = z.infer<typeof schema>;
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "INVALID_CREDENTIALS") return "La contraseña actual no es correcta.";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página e inténtelo de nuevo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 export function AccountView({ user }: { user: MeUser }) {
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const {
     register,
     handleSubmit,
@@ -37,7 +31,14 @@ export function AccountView({ user }: { user: MeUser }) {
   } = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { currentPassword: "", newPassword: "", confirm: "" } });
 
   async function onSubmit(values: Form) {
-    await browserApi.account.changePassword(values.currentPassword, values.newPassword);
+    setError(null);
+    try {
+      await browserApi.account.changePassword(values.currentPassword, values.newPassword);
+    } catch (e) {
+      // Se conserva lo capturado: el usuario corrige solo el campo señalado.
+      setError(e);
+      return;
+    }
     clearCsrfToken();
     setDone(true);
     // El backend revoca las sesiones al cambiar contraseña; redirigir a login.
@@ -77,11 +78,12 @@ export function AccountView({ user }: { user: MeUser }) {
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} data-testid="account-password-form" noValidate>
             <div className="space-y-4">
-              <Field label="Contraseña actual *" error={errors.currentPassword?.message}>
+              {error ? <ApiErrorNotice error={error} showFields={false} /> : null}
+              <Field label="Contraseña actual *" error={fieldError(error, "currentPassword") ?? errors.currentPassword?.message}>
                 <PasswordInput data-testid="account-current-password" aria-invalid={errors.currentPassword ? true : undefined} {...register("currentPassword")} />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nueva contraseña *" error={errors.newPassword?.message} hint="Mínimo 8 caracteres.">
+                <Field label="Nueva contraseña *" error={fieldError(error, "newPassword") ?? errors.newPassword?.message} hint="Mínimo 8 caracteres.">
                   <PasswordInput data-testid="account-new-password" aria-invalid={errors.newPassword ? true : undefined} {...register("newPassword")} />
                 </Field>
                 <Field label="Confirmar *" error={errors.confirm?.message}>

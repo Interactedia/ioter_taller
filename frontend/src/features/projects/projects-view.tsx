@@ -15,6 +15,8 @@ import { roleHasPermission } from "@/lib/auth/navigation";
 import { useProjectList, useCreateProject, isProjectFinancial, type Project } from "./hooks";
 import { useCustomerList } from "@/features/customers/hooks";
 import { add, sub, pctOf, vat16 } from "@/lib/money";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const createSchema = z.object({
   customerId: z.string().uuid("Seleccione un cliente"),
@@ -45,18 +47,6 @@ const STATUS_LABELS: Record<Project["status"], string> = {
   CANCELLED: "Cancelado",
 };
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 function money(n: string): string {
   return `$${n}`;
@@ -122,7 +112,7 @@ export function ProjectsView({ user, initialCustomerId }: { user: MeUser; initia
       )}
 
       {isPending && <Spinner />}
-      {isError && <Alert severity="error">{errorText(error)}</Alert>}
+      {isError && <ApiErrorNotice error={error} />}
       {!isPending && !isError && projects.length === 0 && (
         <EmptyState message="Sin proyectos todavía." testId="projects-empty" />
       )}
@@ -237,10 +227,10 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
       onSubmit={handleSubmit(onSubmit)}
       busy={isSubmitting || create.isPending}
       submitLabel="Crear proyecto"
-      error={create.isError ? errorText(create.error) : null}
+      error={create.isError ? <ApiErrorNotice error={create.error} /> : null}
     >
       {customersQuery.isPending && <Spinner label="Cargando clientes…" />}
-      <Field label="Cliente *" error={errors.customerId?.message}>
+      <Field label="Cliente *" error={fieldError(create.error, "customerId") ?? errors.customerId?.message}>
         <Select
           data-testid="project-customer-select"
           aria-invalid={errors.customerId ? true : undefined}
@@ -254,11 +244,11 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
           ))}
         </Select>
       </Field>
-      <Field label="Nombre del proyecto *" error={errors.name?.message}>
+      <Field label="Nombre del proyecto *" error={fieldError(create.error, "name") ?? errors.name?.message}>
         <Input data-testid="project-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Venta neta (MXN) *" error={errors.saleAmount?.message} hint="Decimal, sin IVA. Ej: 15000.00">
+        <Field label="Venta neta (MXN) *" error={fieldError(create.error, "saleAmount") ?? errors.saleAmount?.message} hint="Decimal, sin IVA. Ej: 15000.00">
           <Input
             inputMode="decimal"
             data-testid="project-sale-amount"
@@ -273,7 +263,7 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
         <Field label="Costo presupuestado (MXN)" error={undefined} hint="Opcional; vacío = desconocido">
           <Input inputMode="decimal" data-testid="project-budget" {...register("budgetAmount")} />
         </Field>
-        <Field label="IVA de venta (MXN) *" error={errors.saleTax?.message} hint="Automático 16% al capturar la venta neta; ajustable manualmente.">
+        <Field label="IVA de venta (MXN) *" error={fieldError(create.error, "saleTax") ?? errors.saleTax?.message} hint="Automático 16% al capturar la venta neta; ajustable manualmente.">
           <div className="flex gap-2">
             <Input inputMode="decimal" data-testid="project-sale-tax" className="flex-1" {...register("saleTax")} />
             <Button
@@ -313,7 +303,7 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
           </div>
         </dl>
       </div>
-      <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+      <Field label="Fecha de entrega" error={fieldError(create.error, "dueDate") ?? errors.dueDate?.message}>
         <Input type="date" data-testid="project-due-date" {...register("dueDate")} />
       </Field>
     </FormDrawer>

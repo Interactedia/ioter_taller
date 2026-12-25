@@ -18,6 +18,8 @@ import {
   useCreateWorkerRate,
   type WorkerRate,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const editSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -31,17 +33,6 @@ const rateSchema = z.object({
 });
 type RateForm = z.infer<typeof rateSchema>;
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if ((error as { status?: number }).status === 403) return "Su rol no permite esta operación.";
-    const message = (error as { message?: string }).message;
-    if (message) return message;
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 export function WorkerDetailView({ user, id }: { user: MeUser; id: string }) {
   const canEdit = roleHasPermission(user.role, "workers:write");
@@ -51,11 +42,11 @@ export function WorkerDetailView({ user, id }: { user: MeUser; id: string }) {
   const { data, isPending, isError, error } = useWorkerDetail(user.id, id);
 
   const deactivate = useDeactivateWorker();
-  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [deactivateError, setDeactivateError] = useState<unknown>(null);
 
   if (isPending) return <Spinner />;
   if (isError || !data || typeof data !== "object") {
-    return <Alert severity="error">{errorText(error) || "No se pudo cargar el trabajador."}</Alert>;
+    return <ApiErrorNotice error={error} />;
   }
 
   const worker = data as {
@@ -67,7 +58,7 @@ export function WorkerDetailView({ user, id }: { user: MeUser; id: string }) {
     try {
       await deactivate.mutateAsync(worker.id);
     } catch (e) {
-      setDeactivateError(errorText(e));
+      setDeactivateError(e);
     }
   }
 
@@ -117,7 +108,7 @@ export function WorkerDetailView({ user, id }: { user: MeUser; id: string }) {
 
       {canDeactivate && worker.active && (
         <Panel title="Desactivar trabajador" description="Conserva su historial de horas y tarifas; no se elimina.">
-          {deactivateError && <Alert severity="error">{deactivateError}</Alert>}
+          {deactivateError ? <ApiErrorNotice error={deactivateError} /> : null}
           <Button
             variant="danger"
             busy={deactivate.isPending}
@@ -164,13 +155,13 @@ function EditWorkerForm({ id, initial }: { id: string; initial: { name: string; 
   return (
     <Panel className="max-w-xl" title="Editar trabajador" bodyClassName="space-y-4">
       <form onSubmit={handleSubmit(onSubmit)} data-testid="worker-edit-form" noValidate>
-        {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
+        {update.isError && <ApiErrorNotice error={update.error} />}
         {saved && <SuccessNote data-testid="worker-edit-saved">Cambios guardados.</SuccessNote>}
         <div className="space-y-4">
-          <Field label="Nombre" error={errors.name?.message}>
+          <Field label="Nombre" error={fieldError(update.error, "name") ?? errors.name?.message}>
             <Input data-testid="worker-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
           </Field>
-          <Field label="Especialidad" error={errors.specialty?.message}>
+          <Field label="Especialidad" error={fieldError(update.error, "specialty") ?? errors.specialty?.message}>
             <Input data-testid="worker-edit-specialty" {...register("specialty")} />
           </Field>
           <Button type="submit" busy={isSubmitting || update.isPending} data-testid="worker-edit-submit">
@@ -184,7 +175,7 @@ function EditWorkerForm({ id, initial }: { id: string; initial: { name: string; 
 
 function RatesPanel({ workerId, canWrite }: { workerId: string; canWrite: boolean }) {
   const rates = useWorkerRates(workerId, workerId, true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const list = rates.data ?? [];
   const sorted = [...list].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
@@ -195,10 +186,10 @@ function RatesPanel({ workerId, canWrite }: { workerId: string; canWrite: boolea
       description="Histórico inmutable; el backend aplica la tarifa vigente en la fecha trabajada."
       bodyClassName="space-y-4"
     >
-      {error && <Alert severity="error">{error}</Alert>}
+      {error ? <ApiErrorNotice error={error} /> : null}
       {canWrite && <NewRateForm workerId={workerId} />}
       {rates.isError && (
-        <Alert severity="error">{errorText(rates.error)}</Alert>
+        <ApiErrorNotice error={rates.error} />
       )}
       {rates.isPending && <Spinner label="Cargando tarifas…" />}
       {!rates.isPending && !rates.isError && sorted.length === 0 && (
@@ -221,7 +212,7 @@ function RatesPanel({ workerId, canWrite }: { workerId: string; canWrite: boolea
 function NewRateForm({ workerId }: { workerId: string }) {
   const create = useCreateWorkerRate(workerId);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const {
@@ -242,14 +233,14 @@ function NewRateForm({ workerId }: { workerId: string }) {
       setOpen(false);
       setCreated(true);
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
   if (!open) {
     return (
       <div className="space-y-2">
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="worker-rate-created">Tarifa registrada.</SuccessNote>}
         <Button variant="outline" onClick={() => { setCreated(false); setOpen(true); }} data-testid="worker-rates-new">
           Registrar tarifa
@@ -260,12 +251,12 @@ function NewRateForm({ workerId }: { workerId: string }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} data-testid="worker-rate-form" noValidate className="space-y-4">
-      {error && <Alert severity="error">{error}</Alert>}
+      {error ? <ApiErrorNotice error={error} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Tarifa por hora (MXN)" error={errors.hourlyRate?.message}>
+        <Field label="Tarifa por hora (MXN)" error={fieldError(error, "hourlyRate") ?? errors.hourlyRate?.message}>
           <Input data-testid="worker-rate-input" inputMode="decimal" {...register("hourlyRate")} />
         </Field>
-        <Field label="Vigencia desde" error={errors.effectiveFrom?.message}>
+        <Field label="Vigencia desde" error={fieldError(error, "effectiveFrom") ?? errors.effectiveFrom?.message}>
           <Input data-testid="worker-rate-effective" type="date" {...register("effectiveFrom")} />
         </Field>
       </div>

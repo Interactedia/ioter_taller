@@ -11,7 +11,12 @@ const QUERY_VALUE_RE = /^[^&#%;$]+$/;
 const MAX_QUERY_LENGTH = 320;
 
 function jsonError(error: UpstreamError): NextResponse {
-  return NextResponse.json({ code: error.code, message: error.message }, { status: error.status });
+  const body: { code?: string; message: string; details?: unknown } = {
+    code: error.code,
+    message: error.message,
+  };
+  if (error.details !== undefined) body.details = error.details;
+  return NextResponse.json(body, { status: error.status });
 }
 
 /** Verifica sesión real contra el backend (la cookie sola no acredita sesión). */
@@ -87,7 +92,9 @@ export function relayUpstreamError(error: unknown): NextResponse {
   const status = typeof err?.status === "number" ? err.status : 502;
   const code = err?.code ?? "UPSTREAM_ERROR";
   const message = err?.message ?? "Error del backend";
-  return NextResponse.json({ code, message }, { status });
+  const body: { code: string; message: string; details?: unknown } = { code, message };
+  if (err?.details !== undefined) body.details = err.details;
+  return NextResponse.json(body, { status });
 }
 
 /** Valida y compone el query string de búsqueda (ADR-13 §BFF: sin proxy abierto). */
@@ -112,7 +119,16 @@ export function assertUuid(value: string): string {
 }
 
 /** Valida el cuerpo JSON de una mutación contra un esquema zod; rechaza desconocidas. */
-export async function readValidatedBody<T>(request: Request, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }): Promise<T> {
+export async function readValidatedBody<T>(
+  request: Request,
+  schema: {
+    safeParse: (v: unknown) => {
+      success: boolean;
+      data?: T;
+      error?: { issues?: { path?: (string | number)[]; message?: string }[] };
+    };
+  },
+): Promise<T> {
   let body: unknown;
   try {
     body = await request.json();
@@ -121,7 +137,13 @@ export async function readValidatedBody<T>(request: Request, schema: { safeParse
   }
   const result = schema.safeParse(body);
   if (!result.success || result.data === undefined) {
-    throw makeUpstreamError(400, "INVALID_PAYLOAD", "Solicitud inválida");
+    // Detalle por campo para que el frontend lo muestre junto al campo.
+    const details: Record<string, string> = {};
+    for (const issue of result.error?.issues ?? []) {
+      const key = (issue.path ?? []).join(".");
+      if (key && !details[key] && issue.message) details[key] = issue.message;
+    }
+    throw makeUpstreamError(400, "INVALID_PAYLOAD", "Solicitud inválida", details);
   }
   return result.data;
 }

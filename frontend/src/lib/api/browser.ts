@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** Detalles seguros del backend (validación por campo). */
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -20,20 +22,25 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body) headers.set("content-type", "application/json");
 
   const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
-  if (!response.ok) {
-    let code = "UNEXPECTED";
-    let message = "Error inesperado";
-    try {
-      const body = (await response.json()) as { code?: string; message?: string };
-      if (body.code) code = body.code;
-      if (body.message) message = body.message;
-    } catch {
-      /* respuesta sin JSON */
-    }
-    throw new ApiError(response.status, code, message);
-  }
+  if (!response.ok) throw await errorFrom(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** Lee el cuerpo de error del BFF conservando código, mensaje y detalles. */
+async function errorFrom(response: Response): Promise<ApiError> {
+  let code = "UNEXPECTED";
+  let message = "Error inesperado";
+  let details: unknown;
+  try {
+    const body = (await response.json()) as { code?: string; message?: string; details?: unknown };
+    if (body.code) code = body.code;
+    if (body.message) message = body.message;
+    details = body.details;
+  } catch {
+    /* respuesta sin JSON */
+  }
+  return new ApiError(response.status, code, message, details);
 }
 
 let csrfToken: string | null = null;
@@ -203,18 +210,7 @@ export const browserApi = {
         headers,
         credentials: "same-origin",
       });
-      if (!response.ok) {
-        let code = "UNEXPECTED";
-        let message = "Error inesperado";
-        try {
-          const body = (await response.json()) as { code?: string; message?: string };
-          if (body.code) code = body.code;
-          if (body.message) message = body.message;
-        } catch {
-          /* respuesta sin JSON */
-        }
-        throw new ApiError(response.status, code, message);
-      }
+      if (!response.ok) throw await errorFrom(response);
       return (await response.json()) as unknown;
     },
     delete: (id: string, reason: string) =>

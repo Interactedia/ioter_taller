@@ -12,6 +12,8 @@ import { PageHeader, Panel } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { useCustomerDetail, useUpdateCustomer } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const editSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -22,14 +24,6 @@ const editSchema = z.object({
 
 type EditForm = z.infer<typeof editSchema>;
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
   const canWrite = roleHasPermission(user.role, "customers:write");
@@ -37,7 +31,7 @@ export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
 
   if (isPending) return <Spinner />;
   if (isError || !data || typeof data !== "object") {
-    return <Alert severity="error">{errorText(error) || "No se pudo cargar el cliente."}</Alert>;
+    return <ApiErrorNotice error={error} />;
   }
 
   const customer = data as {
@@ -150,20 +144,20 @@ function EditCustomerForm({
         onSubmit={handleSubmit(onSubmit)}
         busy={isSubmitting || update.isPending}
         submitLabel="Guardar cambios"
-        error={update.isError ? errorText(update.error) : null}
+        error={update.isError ? <ApiErrorNotice error={update.error} /> : null}
       >
-        <Field label="Nombre" error={errors.name?.message}>
+        <Field label="Nombre" error={fieldError(update.error, "name") ?? errors.name?.message}>
           <Input data-testid="customer-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Correo" error={errors.email?.message}>
+          <Field label="Correo" error={fieldError(update.error, "email") ?? errors.email?.message}>
             <Input type="email" data-testid="customer-edit-email" {...register("email")} />
           </Field>
-          <Field label="Teléfono" error={errors.phone?.message}>
+          <Field label="Teléfono" error={fieldError(update.error, "phone") ?? errors.phone?.message}>
             <Input data-testid="customer-edit-phone" {...register("phone")} />
           </Field>
         </div>
-        <Field label="Dirección" error={errors.address?.message}>
+        <Field label="Dirección" error={fieldError(update.error, "address") ?? errors.address?.message}>
           <Input data-testid="customer-edit-address" {...register("address")} />
         </Field>
       </FormDrawer>

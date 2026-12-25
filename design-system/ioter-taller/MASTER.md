@@ -156,6 +156,7 @@ Todos en `frontend/src/components/ui/` salvo `brand.tsx` (`layout/`).
 | `Button` | `primitives.tsx` | `primary`, `outline`, `ghost`, `danger`, `quiet`, `onDark`; `sm`/`md`; `busy` deshabilita y muestra spinner. |
 | `Field`, `Input`, `Select`, `PasswordInput` | `primitives.tsx` | Controles con rótulo, pista y error; altura táctil 44px en móvil, 40px en escritorio. |
 | `Alert`, `SuccessNote` | `primitives.tsx` | Mensajes con icono y rol `alert`/`status`. |
+| `ApiErrorNotice` | `error-notice.tsx` | Aviso de error de API: título, explicación, detalle, campos con error y acción correctiva. Envuelve `Alert`; es el único bloque de error de la app (§6). |
 | `Badge` | `table.tsx` | Estado con texto. Tonos: `neutral`, `muted`, `info`, `success`, `warning`, `danger`. |
 | `Table` | `table.tsx` | Tabla con cabecera `muted/70`, `divide-y`, `min-w-[560px]`. |
 | `EmptyState`, `Spinner` | `table.tsx` | Estados vacío y de carga con `role="status"`. |
@@ -193,8 +194,37 @@ Tintes literales de insignia (únicos hex fuera de tokens): `info` `#EEF2FF`/`#D
 9. Nada de cálculo de saldo, margen o avance en la UI: el backend es la autoridad (ADR-13 §5, FRONT-14).
 10. Permisos: la UI esconde lo no autorizado, pero la autorización real vive en el backend (ADR-03).
 
-## 6. Fechas (patrón obligatorio)
+## 6. Errores de API (UX04)
 
+Todo error que venga del backend se interpreta en un solo lugar:
+`frontend/src/lib/api/errors.ts`.
+
+| Pieza | Ubicación | Qué hace |
+|---|---|---|
+| `API_ERROR_CATALOG` | `lib/api/errors.ts` | Código del backend → título, explicación, categoría, severidad y acción correctiva. Cubre los 88 códigos del backend más los genéricos del filtro de excepciones. |
+| `interpretApiError(error)` | `lib/api/errors.ts` | Normaliza el error a `{ code, title, explanation, detail, category, severity, action, fieldErrors, fields }`. Un solo punto de decisión para toda la app. |
+| `ApiErrorNotice` | `components/ui/error-notice.tsx` | Aviso compartido: título, explicación, detalle, lista de campos y botón de acción correctiva. Envuelve `Alert`; ningún módulo dibuja su propio bloque de error. |
+| `fieldError(error, prop)` | `lib/api/errors.ts` | Mensaje de una propiedad del DTO para mostrarlo junto al campo (`<Field error={...}>`). |
+
+Reglas:
+
+1. **Validación por campo**: el mensaje se muestra junto al campo, no solo en un aviso general. El
+   backend es la autoridad: `details` del backend (array `"prop mensaje"` o mapa `prop → mensaje`)
+   y la propiedad del DTO señalada por el catálogo (`field`) alimentan `fieldErrors`. El formulario
+   permanece abierto y conserva lo capturado; no se borra lo escrito por el usuario.
+2. **Acciones correctivas**: el catálogo declara la acción cuando existe (`Ir a Producción` para
+   `PRODUCTION_INCOMPLETE`, `Ir al inicio de sesión` para sesión expirada). El aviso la ejecuta o
+   la enlaza; el backend nunca se modifica para "darle paso" a la UI.
+3. **Errores desconocidos**: el backend sigue siendo la autoridad y se muestra su mensaje seguro.
+   El frontend nunca muestra SQL, stack traces, rutas internas ni secretos: si el mensaje parece
+   interno (patrones de consulta, `node_modules`, `at … (`) se sustituye por un texto genérico.
+4. **Sin duplicados**: si el mensaje del backend repite la explicación del catálogo, se muestra una
+   sola vez. La lista resumida de campos aparece solo cuando falla más de un campo (el mensaje de un
+   solo campo ya va junto a su control).
+5. **Estados visuales**: los estados de error, éxito, carga y vacío usan `Alert`, `SuccessNote`,
+   `Spinner` y `EmptyState` del catálogo de componentes. No hay colores ni iconos propios por módulo.
+
+## 7. Fechas (patrón obligatorio)
 Utilidades compartidas en `frontend/src/lib/dates.ts`, zona **America/Merida**:
 
 - `formatDate(iso)` → `DD/MM/AAAA`. Para timestamps, usar `formatDateTime(iso)` → `DD/MM/AAAA HH:mm`.
@@ -206,7 +236,7 @@ Utilidades compartidas en `frontend/src/lib/dates.ts`, zona **America/Merida**:
   formateada para presentación: un valor `DD/MM/AAAA` no es válido para el input y el campo
   aparece vacío (causa raíz del bug de fecha en edición de proyecto, corregido en UX01).
 
-## 7. Qué no hacer
+## 8. Qué no hacer
 
 - No introducir dark mode, PWA offline, animaciones complejas ni gráficas decorativas.
 - No usar `emoji` como icono; no usar `aria-hidden` en el único elemento que porta el significado.

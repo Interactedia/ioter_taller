@@ -26,24 +26,10 @@ import {
   type ExpenseCategory,
   type Supplier,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
-const ERROR_MESSAGES: Record<string, string> = {
-  NOT_AUTHENTICATED: "Su sesión expiró. Vuelva a iniciar sesión.",
-  CSRF_INVALID: "Token inválido. Recargue la página e inténtelo de nuevo.",
-  FORBIDDEN: "No tiene permiso para esta operación.",
-  INVALID_PAYLOAD: "Datos inválidos. Revise el formulario.",
-  TEMPLATE_ALREADY_ARCHIVED: "La plantilla ya está archivada.",
-  UPSTREAM_UNAVAILABLE: "El backend no está disponible.",
-  UPSTREAM_TIMEOUT: "El backend no respondió a tiempo.",
-};
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    return ERROR_MESSAGES[code] ?? "Error inesperado. Inténtelo de nuevo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 type Tab = "suppliers" | "categories" | "templates";
 
@@ -120,7 +106,7 @@ function SuppliersTab({ user, title }: { user: MeUser; title: string }) {
         />
       )}
       {isPending && <Spinner />}
-      {isError && <Alert severity="error">{errorText(error)}</Alert>}
+      {isError && <ApiErrorNotice error={error} />}
       {!isPending && !isError && suppliers.length === 0 && (
         <EmptyState message="Sin proveedores todavía. Cree el primero." testId="suppliers-empty" />
       )}
@@ -198,19 +184,19 @@ function SupplierFormPanel({ editing, onDone }: { editing?: Supplier; onDone?: (
         data-testid="supplier-form"
         noValidate
       >
-        {mutation.isError && <Alert severity="error">{errorText(mutation.error)}</Alert>}
+        {mutation.isError && <ApiErrorNotice error={mutation.error} />}
         <div className="space-y-4">
-          <Field label="Nombre *" error={errors.name?.message}>
+          <Field label="Nombre *" error={fieldError(mutation.error, "name") ?? errors.name?.message}>
             <Input data-testid="supplier-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Contacto" error={errors.contactName?.message}>
+            <Field label="Contacto" error={fieldError(mutation.error, "contactName") ?? errors.contactName?.message}>
               <Input {...register("contactName")} />
             </Field>
-            <Field label="Correo" error={errors.email?.message}>
+            <Field label="Correo" error={fieldError(mutation.error, "email") ?? errors.email?.message}>
               <Input type="email" {...register("email")} />
             </Field>
-            <Field label="Teléfono" error={errors.phone?.message}>
+            <Field label="Teléfono" error={fieldError(mutation.error, "phone") ?? errors.phone?.message}>
               <Input {...register("phone")} />
             </Field>
           </div>
@@ -253,7 +239,7 @@ function CategoriesTab({ user }: { user: MeUser }) {
         />
       )}
       {isPending && <Spinner />}
-      {isError && <Alert severity="error">{errorText(error)}</Alert>}
+      {isError && <ApiErrorNotice error={error} />}
       {!isPending && !isError && categories.length === 0 && (
         <EmptyState message="Sin categorías todavía. Cree la primera." testId="categories-empty" />
       )}
@@ -311,8 +297,8 @@ function CategoryFormPanel({ editing, onDone }: { editing: ExpenseCategory | nul
         })}
         noValidate
       >
-        {mutation.isError && <Alert severity="error">{errorText(mutation.error)}</Alert>}
-        <Field label="Nombre *" error={errors.name?.message}>
+        {mutation.isError && <ApiErrorNotice error={mutation.error} />}
+        <Field label="Nombre *" error={fieldError(mutation.error, "name") ?? errors.name?.message}>
           <Input data-testid="category-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
         </Field>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -365,7 +351,7 @@ function TemplatesTab({ user }: { user: MeUser }) {
       {creating && <TemplateFormPanel onDone={() => setCreating(false)} />}
       {editing && <TemplateFormPanel editing={editing} onDone={() => setEditing(null)} />}
       {isPending && <Spinner />}
-      {isError && <Alert severity="error">{errorText(error)}</Alert>}
+      {isError && <ApiErrorNotice error={error} />}
       {!isPending && !isError && templates.length === 0 && (
         <EmptyState message="Sin plantillas todavía. Cree la primera." testId="templates-empty" />
       )}
@@ -460,13 +446,13 @@ function TemplateFormPanel({ editing, onDone }: { editing?: Template; onDone: ()
       bodyClassName="space-y-4"
     >
       <form onSubmit={handleSubmit(onSubmit)} data-testid="template-form" noValidate>
-        {failing && <Alert severity="error">{errorText(failing)}</Alert>}
+        {failing ? <ApiErrorNotice error={failing} /> : null}
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nombre *" error={errors.name?.message}>
+            <Field label="Nombre *" error={fieldError(failing, "name") ?? errors.name?.message}>
               <Input data-testid="template-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
             </Field>
-            <Field label="Descripción" error={errors.description?.message}>
+            <Field label="Descripción" error={fieldError(failing, "description") ?? errors.description?.message}>
               <Input {...register("description")} />
             </Field>
           </div>

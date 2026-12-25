@@ -10,6 +10,8 @@ import { Stat, Panel } from "@/components/ui/ds";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { formatDate } from "@/lib/dates";
 import { useCreatePayment, usePayments, useVoidPayment, type Payment } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const PAYMENT_METHODS: Record<Payment["method"], string> = {
   TRANSFER: "Transferencia",
@@ -18,21 +20,6 @@ const PAYMENT_METHODS: Record<Payment["method"], string> = {
   OTHER: "Otro",
 };
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-    if ((error as { status?: number }).status === 403) return "Su rol no permite esta operación financiera.";
-    const message = (error as { message?: string }).message;
-    if (message) return message;
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 function moneyText(v: string): string {
   return `$${v}`;
@@ -58,11 +45,11 @@ export function PaymentsTab({ projectId, canWrite, canVoid, financialSummary }: 
   const voidPayment = useVoidPayment(projectId);
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
   const [reason, setReason] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
   const [voided, setVoided] = useState<string | null>(null);
 
   if (payments.isPending) return <Spinner label="Cargando cobros…" />;
-  if (payments.isError) return <Alert severity="error">{errorText(payments.error)}</Alert>;
+  if (payments.isError) return <ApiErrorNotice error={payments.error} />;
 
   const list = payments.data?.items ?? [];
   const live = list.filter((p) => !p.voidedAt);
@@ -78,7 +65,7 @@ export function PaymentsTab({ projectId, canWrite, canVoid, financialSummary }: 
       setVoidTarget(null);
       setReason("");
     } catch (e) {
-      setActionError(errorText(e));
+      setActionError(e);
     }
   }
 
@@ -136,7 +123,7 @@ export function PaymentsTab({ projectId, canWrite, canVoid, financialSummary }: 
       )}
       {voidTarget && (
         <Panel className="max-w-xl" title="Anular cobro" description="Motivo obligatorio; el movimiento se conserva (no se elimina)." bodyClassName="space-y-3">
-          {actionError && <Alert severity="error">{actionError}</Alert>}
+          {actionError ? <ApiErrorNotice error={actionError} /> : null}
           <Field label="Motivo de anulación (obligatorio)">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="payment-void-reason" />
           </Field>
@@ -165,7 +152,7 @@ type CreatePaymentForm = z.infer<typeof createPaymentSchema>;
 function CreatePaymentForm({ projectId }: { projectId: string }) {
   const create = useCreatePayment(projectId);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const {
@@ -192,14 +179,14 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
       setOpen(false);
       setCreated("Cobro registrado. El resumen financiero se actualizó.");
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
   if (!open) {
     return (
       <div className="space-y-2">
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="payment-created-note">{created}</SuccessNote>}
         <Button variant="outline" onClick={() => { setCreated(null); setOpen(true); }} data-testid="payments-new">
           <Plus size={16} aria-hidden />
@@ -218,13 +205,13 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
       onSubmit={handleSubmit(onSubmit)}
       busy={create.isPending || isSubmitting}
       submitLabel="Registrar cobro"
-      error={error}
+      error={error ? <ApiErrorNotice error={error} /> : null}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Importe" error={errors.amount?.message}>
+        <Field label="Importe" error={fieldError(create.error, "amount") ?? errors.amount?.message}>
           <Input data-testid="payment-amount" inputMode="decimal" {...register("amount")} />
         </Field>
-        <Field label="Fecha" error={errors.paidOn?.message}>
+        <Field label="Fecha" error={fieldError(create.error, "paidOn") ?? errors.paidOn?.message}>
           <Input data-testid="payment-paidon" type="date" max={today} {...register("paidOn")} />
         </Field>
         <Field label="Método">
@@ -234,7 +221,7 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
+        <Field label="Referencia" error={fieldError(create.error, "reference") ?? errors.reference?.message} hint="Opcional">
           <Input data-testid="payment-reference" {...register("reference")} />
         </Field>
       </div>

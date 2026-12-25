@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, PasswordInput, Alert } from "@/components/ui/primitives";
-import { browserApi, ApiError, clearCsrfToken } from "@/lib/api/browser";
+import { browserApi, clearCsrfToken } from "@/lib/api/browser";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
 
 const loginSchema = z.object({
   email: z.string().min(1, "El correo es requerido").email("Correo electrónico inválido"),
@@ -16,19 +17,10 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  INVALID_CREDENTIALS: "Correo o contraseña incorrectos.",
-  RATE_LIMITED: "Demasiados intentos fallidos. Espere unos minutos e inténtelo de nuevo.",
-  UPSTREAM_UNAVAILABLE: "El backend no está disponible. Inténtelo más tarde.",
-  UPSTREAM_TIMEOUT: "El backend no respondió a tiempo. Inténtelo de nuevo.",
-  ORIGIN_NOT_ALLOWED: "Origen no autorizado.",
-  INVALID_PAYLOAD: "Solicitud inválida.",
-};
-
 export function LoginForm() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<unknown>(null);
 
   const {
     register,
@@ -47,17 +39,14 @@ export function LoginForm() {
       queryClient.clear(); // sin contaminación entre identidades
       router.replace("/");
     } catch (error) {
-      if (error instanceof ApiError) {
-        setFormError(ERROR_MESSAGES[error.code] ?? "Error inesperado. Inténtelo de nuevo.");
-      } else {
-        setFormError("Error inesperado. Inténtelo de nuevo.");
-      }
+      // El intérprete compartido traduce el código real del backend.
+      setFormError(error);
     }
   }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      {formError && <Alert severity="error">{formError}</Alert>}
+      {formError ? <ApiErrorNotice error={formError} /> : null}
       <Field label="Correo electrónico" error={errors.email?.message}>
         <Input
           type="email"

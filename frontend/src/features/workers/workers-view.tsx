@@ -11,6 +11,8 @@ import { PageHeader, Panel, Toolbar } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { useCreateWorker, useWorkerList, type Worker } from "./hooks";
+import { fieldError } from "@/lib/api/errors";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
 
 const createSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -19,24 +21,7 @@ const createSchema = z.object({
 
 type CreateForm = z.infer<typeof createSchema>;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  NOT_AUTHENTICATED: "Su sesión expiró. Vuelva a iniciar sesión.",
-  CSRF_INVALID: "Token inválido. Recargue la página e inténtelo de nuevo.",
-  ORIGIN_NOT_ALLOWED: "Origen no autorizado.",
-  INVALID_PAYLOAD: "Datos inválidos. Revise el formulario.",
-  UPSTREAM_UNAVAILABLE: "El backend no está disponible.",
-  UPSTREAM_TIMEOUT: "El backend no respondió a tiempo.",
-};
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    const message = (error as { message?: string }).message;
-    if (message && !ERROR_MESSAGES[code]) return message;
-    return ERROR_MESSAGES[code] ?? "Error inesperado. Inténtelo de nuevo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 export function WorkersView({ user }: { user: MeUser }) {
   const [search, setSearch] = useState("");
@@ -80,9 +65,7 @@ export function WorkersView({ user }: { user: MeUser }) {
 
       {isPending && <Spinner />}
       {isError && (
-        <Alert severity="error" data-testid="workers-error">
-          {errorText(error)}
-        </Alert>
+        <ApiErrorNotice error={error} />
       )}
       {!isPending && !isError && workers.length === 0 && (
         <EmptyState message="Sin trabajadores todavía. Cree el primero para comenzar." testId="workers-empty" />
@@ -127,7 +110,7 @@ function NewWorkerButton() {
 
 function NewWorkerForm({ onDone }: { onDone: () => void }) {
   const create = useCreateWorker();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const {
     register,
     handleSubmit,
@@ -146,7 +129,7 @@ function NewWorkerForm({ onDone }: { onDone: () => void }) {
       });
       onDone();
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
@@ -158,16 +141,16 @@ function NewWorkerForm({ onDone }: { onDone: () => void }) {
       bodyClassName="space-y-4"
     >
       <form onSubmit={handleSubmit(onSubmit)} data-testid="worker-create-form" noValidate>
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         <div className="space-y-4">
-          <Field label="Nombre *" error={errors.name?.message}>
+          <Field label="Nombre *" error={fieldError(error, "name") ?? errors.name?.message}>
             <Input
               data-testid="worker-name-input"
               aria-invalid={errors.name ? true : undefined}
               {...register("name")}
             />
           </Field>
-          <Field label="Especialidad" error={errors.specialty?.message} hint="Opcional">
+          <Field label="Especialidad" error={fieldError(error, "specialty") ?? errors.specialty?.message} hint="Opcional">
             <Input data-testid="worker-specialty-input" {...register("specialty")} />
           </Field>
           <div className="flex flex-wrap gap-2">

@@ -12,6 +12,8 @@ import { PageHeader, Panel, Toolbar } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { useCustomerList, useCustomerProjectCounts, useCreateCustomer, type Customer, type CustomerProjectCounts } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const createSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -22,22 +24,7 @@ const createSchema = z.object({
 
 type CreateForm = z.infer<typeof createSchema>;
 
-const ERROR_MESSAGES: Record<string, string> = {
-  NOT_AUTHENTICATED: "Su sesión expiró. Vuelva a iniciar sesión.",
-  CSRF_INVALID: "Token inválido. Recargue la página e inténtelo de nuevo.",
-  ORIGIN_NOT_ALLOWED: "Origen no autorizado.",
-  INVALID_PAYLOAD: "Datos inválidos. Revise el formulario.",
-  UPSTREAM_UNAVAILABLE: "El backend no está disponible.",
-  UPSTREAM_TIMEOUT: "El backend no respondió a tiempo.",
-};
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    return ERROR_MESSAGES[code] ?? "Error inesperado. Inténtelo de nuevo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 export function CustomersView({ user }: { user: MeUser }) {
   const [search, setSearch] = useState("");
@@ -85,9 +72,7 @@ export function CustomersView({ user }: { user: MeUser }) {
 
       {isPending && <Spinner />}
       {isError && (
-        <Alert severity="error" data-testid="customers-error">
-          {errorText(error)}
-        </Alert>
+        <ApiErrorNotice error={error} />
       )}
       {!isPending && !isError && customers.length === 0 && (
         <EmptyState message="Sin clientes todavía. Cree el primero para comenzar." testId="customers-empty" />
@@ -180,20 +165,20 @@ function NewCustomerForm({ open, onClose }: { open: boolean; onClose: () => void
       onSubmit={handleSubmit(onSubmit)}
       busy={isSubmitting || create.isPending}
       submitLabel="Crear cliente"
-      error={create.isError ? errorText(create.error) : null}
+      error={create.isError ? <ApiErrorNotice error={create.error} /> : null}
     >
-      <Field label="Nombre *" error={errors.name?.message}>
+      <Field label="Nombre *" error={fieldError(create.error, "name") ?? errors.name?.message}>
         <Input data-testid="customer-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Correo" error={errors.email?.message}>
+        <Field label="Correo" error={fieldError(create.error, "email") ?? errors.email?.message}>
           <Input type="email" data-testid="customer-email-input" {...register("email")} />
         </Field>
-        <Field label="Teléfono" error={errors.phone?.message}>
+        <Field label="Teléfono" error={fieldError(create.error, "phone") ?? errors.phone?.message}>
           <Input data-testid="customer-phone-input" {...register("phone")} />
         </Field>
       </div>
-      <Field label="Dirección" error={errors.address?.message}>
+      <Field label="Dirección" error={fieldError(create.error, "address") ?? errors.address?.message}>
         <Input data-testid="customer-address-input" {...register("address")} />
       </Field>
     </FormDrawer>

@@ -18,22 +18,9 @@ import {
   useVoidExpense,
   type Expense,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-    if ((error as { status?: number }).status === 403) return "Su rol no permite esta operación financiera.";
-    const message = (error as { message?: string }).message;
-    if (message) return message;
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 const moneyText = (v: string) => `$${v}`;
 const dateText = (d: string) => formatDate(d);
@@ -59,12 +46,12 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
   const [dialog, setDialog] = useState<{ expense: Expense; kind: "void" | "paid" } | null>(null);
   const [reason, setReason] = useState("");
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
   const [note, setNote] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
 
   if (expenses.isPending) return <Spinner label="Cargando gastos…" />;
-  if (expenses.isError) return <Alert severity="error">{errorText(expenses.error)}</Alert>;
+  if (expenses.isError) return <ApiErrorNotice error={expenses.error} />;
 
   const list = expenses.data?.items ?? [];
   const totals = hideList ? null : expenses.data?.totals;
@@ -84,7 +71,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
       setDialog(null);
       setReason("");
     } catch (e) {
-      setActionError(errorText(e));
+      setActionError(e);
     }
   }
 
@@ -162,7 +149,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
           description={dialog.kind === "void" ? "Motivo obligatorio; el registro se conserva (no se elimina)." : "Registra el pago total; no modifica importes."}
           bodyClassName="space-y-3"
         >
-          {actionError && <Alert severity="error">{actionError}</Alert>}
+          {actionError ? <ApiErrorNotice error={actionError} /> : null}
           {dialog.kind === "void" ? (
             <Field label="Motivo de anulación (obligatorio)">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="expense-void-reason" />
@@ -214,7 +201,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
 }) {
   const create = useCreateExpense(projectId);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const {
@@ -247,14 +234,14 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
       setOpen(false);
       setCreated("Gasto registrado. El resumen financiero se actualizó.");
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
   if (!open) {
     return (
       <div className="space-y-2">
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="expense-created-note">{created}</SuccessNote>}
         <Button variant="outline" onClick={() => { setCreated(null); setOpen(true); }} data-testid="expenses-new">
           <Plus size={16} aria-hidden />
@@ -273,11 +260,11 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
       onSubmit={handleSubmit(onSubmit)}
       busy={create.isPending || isSubmitting}
       submitLabel="Registrar gasto"
-      error={error}
+      error={error ? <ApiErrorNotice error={error} /> : null}
     >
-      {error && <Alert severity="error">{error}</Alert>}
+      {error ? <ApiErrorNotice error={error} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Categoría" error={errors.categoryId?.message}>
+        <Field label="Categoría" error={fieldError(create.error, "categoryId") ?? errors.categoryId?.message}>
           <Select data-testid="expense-category" {...register("categoryId")}>
             <option value="">Seleccione…</option>
             {categories.map((c) => (
@@ -293,10 +280,10 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
             ))}
           </Select>
         </Field>
-        <Field label="Descripción" error={errors.description?.message}>
+        <Field label="Descripción" error={fieldError(create.error, "description") ?? errors.description?.message}>
           <Input data-testid="expense-description" {...register("description")} />
         </Field>
-        <Field label="Partida" hint="Opcional: asigna el gasto a una partida" error={errors.itemId?.message}>
+        <Field label="Partida" hint="Opcional: asigna el gasto a una partida" error={fieldError(create.error, "itemId") ?? errors.itemId?.message}>
           <Select data-testid="expense-item" {...register("itemId")}>
             <option value="">Sin partida</option>
             {items.map((i) => (
@@ -304,22 +291,22 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
             ))}
           </Select>
         </Field>
-        <Field label="Importe neto" error={errors.netAmount?.message}>
+        <Field label="Importe neto" error={fieldError(create.error, "netAmount") ?? errors.netAmount?.message}>
           <Input data-testid="expense-net" inputMode="decimal" {...register("netAmount")} />
         </Field>
-        <Field label="Impuesto registrado" error={errors.taxAmount?.message}>
+        <Field label="Impuesto registrado" error={fieldError(create.error, "taxAmount") ?? errors.taxAmount?.message}>
           <Input data-testid="expense-tax" inputMode="decimal" {...register("taxAmount")} />
         </Field>
-        <Field label="Impuesto no recuperable" error={errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
+        <Field label="Impuesto no recuperable" error={fieldError(create.error, "nonRecoverableTax") ?? errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
           <Input data-testid="expense-nonrecoverable" inputMode="decimal" {...register("nonRecoverableTax")} />
         </Field>
-        <Field label="Fecha incurrido" error={errors.incurredOn?.message}>
+        <Field label="Fecha incurrido" error={fieldError(create.error, "incurredOn") ?? errors.incurredOn?.message}>
           <Input data-testid="expense-incurredon" type="date" max={today} {...register("incurredOn")} />
         </Field>
-        <Field label="Pagado el" error={errors.paidOn?.message} hint="Opcional; vacío = pendiente de pago">
+        <Field label="Pagado el" error={fieldError(create.error, "paidOn") ?? errors.paidOn?.message} hint="Opcional; vacío = pendiente de pago">
           <Input data-testid="expense-paidon" type="date" min={undefined} {...register("paidOn")} />
         </Field>
-        <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
+        <Field label="Referencia" error={fieldError(create.error, "reference") ?? errors.reference?.message} hint="Opcional">
           <Input data-testid="expense-reference" {...register("reference")} />
         </Field>
       </div>

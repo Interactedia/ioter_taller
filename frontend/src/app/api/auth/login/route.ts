@@ -43,10 +43,12 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   if (!response.ok) {
     const error = await upstreamErrorFromResponse(response);
-    return NextResponse.json(
-      { code: error.code, message: error.message },
-      { status: error.status },
-    );
+    const body: { code?: string; message: string; details?: unknown } = {
+      code: error.code,
+      message: error.message,
+    };
+    if (error.details !== undefined) body.details = error.details;
+    return NextResponse.json(body, { status: error.status });
   }
 
   const session = (await response.json()) as { token: string; expiresAt: string };

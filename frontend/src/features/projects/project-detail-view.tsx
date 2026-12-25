@@ -30,6 +30,8 @@ import {
   type Project,
   type ProjectStatus,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const editSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -106,19 +108,6 @@ function sumText(v: string | Record<string, never> | null): string {
   return typeof v === "string" ? moneyText(v) : "Desconocido";
 }
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "REASON_REQUIRED") return "El motivo es obligatorio para esta transición.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 type TabKey = "resumen" | "produccion" | "cobros" | "gastos" | "horas" | "documentos" | "historial";
 
@@ -140,7 +129,7 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
 
   if (isPending) return <Spinner />;
   if (isError || !data || typeof data !== "object") {
-    return <Alert severity="error">{errorText(error) || "No se pudo cargar el proyecto."}</Alert>;
+    return <ApiErrorNotice error={error} />;
   }
 
   const project = data as Project;
@@ -203,7 +192,12 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
           description="El backend valida cada transición contra la matriz de permisos."
           data-testid="project-transitions"
         >
-          <TransitionActions project={project} role={user.role} enabled={canTransition} />
+          <TransitionActions
+            project={project}
+            role={user.role}
+            enabled={canTransition}
+            onGoToProduction={() => setTab("produccion")}
+          />
         </Panel>
       )}
 
@@ -509,12 +503,12 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
         onSubmit={handleSubmit(onSubmit)}
         busy={isSubmitting || update.isPending}
         submitLabel="Guardar cambios"
-        error={update.isError ? errorText(update.error) : null}
+        error={update.isError ? <ApiErrorNotice error={update.error} /> : null}
       >
-        <Field label="Nombre" error={errors.name?.message}>
+        <Field label="Nombre" error={fieldError(update.error, "name") ?? errors.name?.message}>
           <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
         </Field>
-        <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+        <Field label="Fecha de entrega" error={fieldError(update.error, "dueDate") ?? errors.dueDate?.message}>
           <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
         </Field>
       </FormDrawer>
@@ -626,7 +620,7 @@ function EditFinancialDrawer({
       onSubmit={handleSubmit(onSubmit)}
       busy={isSubmitting || mutation.isPending}
       submitLabel="Guardar cambios financieros"
-      error={mutation.isError ? errorText(mutation.error) : null}
+      error={mutation.isError ? <ApiErrorNotice error={mutation.error} /> : null}
     >
       {fields.note && <Alert severity="info">{fields.note}</Alert>}
       {saved && (
@@ -634,7 +628,7 @@ function EditFinancialDrawer({
       )}
       {fields.priceEditable && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Venta neta" error={errors.saleAmount?.message}>
+          <Field label="Venta neta" error={fieldError(mutation.error, "saleAmount") ?? errors.saleAmount?.message}>
             <Input
               data-testid="financial-edit-sale-amount"
               inputMode="decimal"
@@ -644,7 +638,7 @@ function EditFinancialDrawer({
           </Field>
           <Field
             label="IVA de venta"
-            error={errors.saleTax?.message}
+            error={fieldError(mutation.error, "saleTax") ?? errors.saleTax?.message}
             hint="Automático 16% al editar la venta; ajustable manualmente."
           >
             <div className="flex gap-2">
@@ -670,7 +664,7 @@ function EditFinancialDrawer({
               </Button>
             </div>
           </Field>
-          <Field label="Presupuesto" error={errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
+          <Field label="Presupuesto" error={fieldError(mutation.error, "budgetAmount") ?? errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
             <Input
               data-testid="financial-edit-budget"
               inputMode="decimal"
@@ -683,7 +677,7 @@ function EditFinancialDrawer({
       {fields.estimateEditable && (
         <Field
           label="Costo pendiente estimado"
-          error={errors.remainingCostEstimate?.message}
+          error={fieldError(mutation.error, "remainingCostEstimate") ?? errors.remainingCostEstimate?.message}
           hint="Vacío = desconocido (no se modifica)"
         >
           <Input
@@ -729,7 +723,18 @@ function moneyPreviewText(v: string | null): string {
 
 // ─── Transiciones de estado (matriz ADR-07; el backend decide) ───
 
-function TransitionActions({ project, role, enabled }: { project: Project; role: MeUser["role"]; enabled: boolean }) {
+function TransitionActions({
+  project,
+  role,
+  enabled,
+  onGoToProduction,
+}: {
+  project: Project;
+  role: MeUser["role"];
+  enabled: boolean;
+  /** Lleva a la pestaña de Producción cuando el backend exige completar la producción. */
+  onGoToProduction?: () => void;
+}) {
   const transition = useTransitionProject();
   const [target, setTarget] = useState<ProjectStatus | null>(null);
   const [reason, setReason] = useState("");
@@ -763,7 +768,7 @@ function TransitionActions({ project, role, enabled }: { project: Project; role:
 
   return (
     <div className="space-y-3">
-      {transition.isError && <Alert severity="error">{errorText(transition.error)}</Alert>}
+      {transition.isError && <ApiErrorNotice error={transition.error} onAction={onGoToProduction} />}
       <div className="flex flex-wrap gap-2">
         {options.map(([status]) => (
           <Button

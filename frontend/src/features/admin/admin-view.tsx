@@ -17,27 +17,12 @@ import {
   useUserList,
   type AdminUser,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const ROLES: Role[] = ["ADMIN", "SUPERVISOR", "FINANCE", "VIEWER"];
 
-const ERROR_MESSAGES: Record<string, string> = {
-  NOT_AUTHENTICATED: "Su sesión expiró. Vuelva a iniciar sesión.",
-  CSRF_INVALID: "Token inválido. Recargue la página e inténtelo de nuevo.",
-  FORBIDDEN: "No tiene permiso para esta operación.",
-  LAST_ACTIVE_ADMIN: "No se puede desactivar o degradar al último administrador activo.",
-  EMAIL_TAKEN: "Ese correo ya está registrado.",
-  INVALID_PAYLOAD: "Datos inválidos. Revise el formulario.",
-  UPSTREAM_UNAVAILABLE: "El backend no está disponible.",
-  UPSTREAM_TIMEOUT: "El backend no respondió a tiempo.",
-};
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    return ERROR_MESSAGES[code] ?? "Error inesperado. Inténtelo de nuevo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 const createSchema = z.object({
   email: z.string().email("Correo inválido").max(320),
@@ -96,9 +81,7 @@ export function AdminView({ user }: { user: MeUser }) {
 
       {isPending && <Spinner />}
       {isError && (
-        <Alert severity="error" data-testid="admin-error">
-          {errorText(error)}
-        </Alert>
+        <ApiErrorNotice error={error} />
       )}
       {!isPending && !isError && visible.length === 0 && (
         <EmptyState message="Sin usuarios que coincidan." testId="admin-empty" />
@@ -201,21 +184,21 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
         data-testid="user-create-form"
         noValidate
       >
-        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
+        {create.isError && <ApiErrorNotice error={create.error} />}
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nombre *" error={errors.name?.message}>
+            <Field label="Nombre *" error={fieldError(create.error, "name") ?? errors.name?.message}>
               <Input data-testid="user-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
             </Field>
-            <Field label="Correo *" error={errors.email?.message}>
+            <Field label="Correo *" error={fieldError(create.error, "email") ?? errors.email?.message}>
               <Input type="email" data-testid="user-email-input" aria-invalid={errors.email ? true : undefined} {...register("email")} />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Contraseña *" error={errors.password?.message} hint="Mínimo 8 caracteres, máximo 128.">
+            <Field label="Contraseña *" error={fieldError(create.error, "password") ?? errors.password?.message} hint="Mínimo 8 caracteres, máximo 128.">
               <PasswordInput data-testid="user-password-input" aria-invalid={errors.password ? true : undefined} {...register("password")} />
             </Field>
-            <Field label="Rol *" error={errors.role?.message}>
+            <Field label="Rol *" error={fieldError(create.error, "role") ?? errors.role?.message}>
               <Select data-testid="user-role-select" {...register("role")}>
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -281,18 +264,18 @@ function EditUserPanel({ id, onDone }: { id: string; onDone: () => void }) {
         })}
         noValidate
       >
-        {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
+        {update.isError && <ApiErrorNotice error={update.error} />}
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nombre" error={errors.name?.message}>
+            <Field label="Nombre" error={fieldError(update.error, "name") ?? errors.name?.message}>
               <Input {...register("name")} />
             </Field>
-            <Field label="Correo" error={errors.email?.message}>
+            <Field label="Correo" error={fieldError(update.error, "email") ?? errors.email?.message}>
               <Input type="email" {...register("email")} />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Rol" error={errors.role?.message}>
+            <Field label="Rol" error={fieldError(update.error, "role") ?? errors.role?.message}>
               <Select {...register("role")}>
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -394,8 +377,8 @@ function ResetPasswordPanel({ target, onDone }: { target: AdminUser; onDone: () 
               })}
               noValidate
             >
-              {reset.isError && <Alert severity="error">{errorText(reset.error)}</Alert>}
-              <Field label="Nueva contraseña *" error={errors.newPassword?.message} hint="Nunca se muestra ni se guarda en claro.">
+              {reset.isError && <ApiErrorNotice error={reset.error} />}
+              <Field label="Nueva contraseña *" error={fieldError(reset.error, "newPassword") ?? errors.newPassword?.message} hint="Nunca se muestra ni se guarda en claro.">
                 <PasswordInput data-testid="user-reset-password-input" aria-invalid={errors.newPassword ? true : undefined} {...register("newPassword")} />
               </Field>
               <div className="mt-4 flex flex-wrap gap-2">

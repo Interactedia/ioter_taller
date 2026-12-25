@@ -29,6 +29,7 @@ import {
   type DashboardProjectSeriesItem,
   type DashboardWorkforce,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: "Borrador",
@@ -86,14 +87,6 @@ function moneyTooltip(prefix = "$"): (value: unknown) => string {
   return (value) => `${prefix}${Number(value).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-  }
-  return "No se pudieron cargar los indicadores.";
-}
 
 function EmptyChart({ message }: { message: string }) {
   return <p className="text-muted-foreground py-6 text-center text-xs">{message}</p>;
@@ -128,7 +121,7 @@ function OperationsSection({ query }: { query: ReturnType<typeof useDashboardOpe
       data-testid="dashboard-operations"
     >
       {query.isPending && <Spinner label="Cargando indicadores operativos…" />}
-      {query.isError && <Alert severity="error">{errorText(query.error)}</Alert>}
+      {query.isError && <ApiErrorNotice error={query.error} />}
       {data && (
         <div className="space-y-6">
           {/* Atención: atrasos y próximas entregas primero. */}
@@ -210,7 +203,7 @@ function FinanceSection({ query }: { query: ReturnType<typeof useDashboardFinanc
   return (
     <Panel title="Finanzas" description="Contratado, cobrado, saldo y costos del portafolio." data-testid="dashboard-finance">
       {query.isPending && <Spinner label="Cargando indicadores financieros…" />}
-      {query.isError && <Alert severity="error">{errorText(query.error)}</Alert>}
+      {query.isError && <ApiErrorNotice error={query.error} />}
       {data && (
         <div className="space-y-6">
           <KpiGrid>
@@ -295,7 +288,7 @@ function ChartsSection({
       data-testid="dashboard-charts"
     >
       {query.isPending && <Spinner label="Cargando series por proyecto…" />}
-      {query.isError && <Alert severity="error">{errorText(query.error)}</Alert>}
+      {query.isError && <ApiErrorNotice error={query.error} />}
       {data && items.length === 0 && (
         <EmptyChart message="Sin proyectos operativos (activo, en pausa o entregado) para graficar." />
       )}
@@ -450,7 +443,7 @@ function WorkforceSection({ query, canSeeCost }: { query: ReturnType<typeof useD
   return (
     <Panel title="Personal" description="Horas registradas y distribución del trabajo." data-testid="dashboard-workforce">
       {query.isPending && <Spinner label="Cargando horas registradas…" />}
-      {query.isError && <Alert severity="error">{errorText(query.error)}</Alert>}
+      {query.isError && <ApiErrorNotice error={query.error} />}
       {data && (
         <div className="space-y-6">
           <KpiGrid>

@@ -34,6 +34,8 @@ import {
   type ProductionStage,
   type ProductionTask,
 } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
 const ITEM_STATUS: Record<ProductionItem["status"], { label: string; tone: "info" | "success" | "danger" }> = {
   ACTIVE: { label: "Activa", tone: "info" },
@@ -55,19 +57,6 @@ const TASK_STATUS: Record<ProductionTask["status"], { label: string; tone: "neut
   DONE: { label: "Hecha", tone: "success" },
 };
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "REASON_REQUIRED") return "El motivo es obligatorio.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 /** Pestaña Producción del expediente (FE04): jerarquía partida > etapa > tarea.
  *  El avance general lo calcula y expone el backend; la UI nunca lo recalcula. */
@@ -81,7 +70,7 @@ export function ProductionTab({ projectId, user, projectStatus }: { projectId: s
     return <Alert severity="info">Su rol no permite consultar la producción.</Alert>;
   }
   if (items.isPending) return <Spinner label="Cargando partidas…" />;
-  if (items.isError) return <Alert severity="error">{errorText(items.error)}</Alert>;
+  if (items.isError) return <ApiErrorNotice error={items.error} />;
 
   const list = items.data ?? [];
   const locked = projectStatus === "DELIVERED" || projectStatus === "CLOSED" || projectStatus === "CANCELLED";
@@ -153,7 +142,7 @@ function CreateItemForm({ projectId }: { projectId: string }) {
   if (!open) {
     return (
       <div>
-        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
+        {create.isError && <ApiErrorNotice error={create.error} />}
         <Button variant="outline" onClick={() => setOpen(true)} data-testid="production-new-item">
           <Plus size={16} aria-hidden />
           Nueva partida
@@ -170,13 +159,13 @@ function CreateItemForm({ projectId }: { projectId: string }) {
       bodyClassName="space-y-4"
     >
       <form onSubmit={handleSubmit(onSubmit)} data-testid="production-item-form" noValidate>
-        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
+        {create.isError && <ApiErrorNotice error={create.error} />}
         <div className="space-y-4">
-          <Field label="Nombre" error={errors.name?.message}>
+          <Field label="Nombre" error={fieldError(create.error, "name") ?? errors.name?.message}>
             <Input data-testid="production-item-name" {...register("name")} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Peso relativo" error={errors.weight?.message} hint="Entero positivo; define el avance ponderado">
+            <Field label="Peso relativo" error={fieldError(create.error, "weight") ?? errors.weight?.message} hint="Entero positivo; define el avance ponderado">
               <Input
                 data-testid="production-item-weight"
                 type="number"
@@ -186,7 +175,7 @@ function CreateItemForm({ projectId }: { projectId: string }) {
             </Field>
             <Field
               label="Plantilla de fabricación"
-              error={errors.templateId?.message}
+              error={fieldError(create.error, "templateId") ?? errors.templateId?.message}
               hint="Opcional: copia sus etapas a la partida"
             >
               <Select data-testid="production-item-template" {...register("templateId")}>
@@ -276,7 +265,7 @@ function ItemCard({
       </div>
       {cancelOpen && (
         <div className="border-t p-4" data-testid={`item-cancel-form-${item.id}`}>
-          {cancel.isError && <Alert severity="error">{errorText(cancel.error)}</Alert>}
+          {cancel.isError && <ApiErrorNotice error={cancel.error} />}
           <Field label="Motivo de cancelación (obligatorio)">
             <Input
               value={reason}
@@ -319,7 +308,7 @@ function StageList({ itemId, projectId, canWrite }: { itemId: string; projectId:
   if (stages.isError)
     return (
       <div className="border-t p-4">
-        <Alert severity="error">{errorText(stages.error)}</Alert>
+        <ApiErrorNotice error={stages.error} />
       </div>
     );
 
@@ -354,7 +343,7 @@ function AddStageForm({ projectId, itemId }: { projectId: string; itemId: string
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [weight, setWeight] = useState("1");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   async function submit() {
     setError(null);
@@ -369,7 +358,7 @@ function AddStageForm({ projectId, itemId }: { projectId: string; itemId: string
       setWeight("1");
       setOpen(false);
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
@@ -382,7 +371,7 @@ function AddStageForm({ projectId, itemId }: { projectId: string; itemId: string
     );
   return (
     <div className="space-y-3 rounded-md border p-3" data-testid={`add-stage-form-${itemId}`}>
-      {error && <Alert severity="error">{error}</Alert>}
+      {error ? <ApiErrorNotice error={error} /> : null}
       <div className="grid gap-3 sm:grid-cols-[1fr_110px]">
         <Input
           placeholder="Nombre de la etapa"
@@ -430,7 +419,7 @@ function StageCard({
   const [dialog, setDialog] = useState<null | "progress" | "block" | "skip" | "complete" | "reopen">(null);
   const [progress, setProgress] = useState(String(stage.progress));
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   async function run() {
     setError(null);
@@ -457,7 +446,7 @@ function StageCard({
       setReason("");
       setProgress("");
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
@@ -559,7 +548,7 @@ function StageCard({
           className="space-y-3 border-t p-3"
           data-testid={`stage-dialog-${stage.id}`}
         >
-          {error && <Alert severity="error">{error}</Alert>}
+          {error ? <ApiErrorNotice error={error} /> : null}
           {dialog === "progress" && (
             <Field label="Avance (0-100)">
               <Input
@@ -616,7 +605,7 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
   const create = useCreateTask(projectId, stage.id);
   const taskAction = useTaskAction(projectId);
   const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const list = tasks.data ?? [];
   const pendingMandatory = list.filter((t) => t.status !== "DONE");
@@ -631,7 +620,7 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
       await create.mutateAsync({ title: title.trim() });
       setTitle("");
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
@@ -644,7 +633,7 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
         input: { status: task.status === "DONE" ? "PENDING" : "DONE" },
       });
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
@@ -653,7 +642,7 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
       {tasks.isPending ? (
         <Spinner label="Cargando tareas…" />
       ) : tasks.isError ? (
-        <Alert severity="error">{errorText(tasks.error)}</Alert>
+        <ApiErrorNotice error={tasks.error} />
       ) : list.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           Sin tareas.{" "}
@@ -703,8 +692,8 @@ function TaskList({ stage, projectId, canWrite }: { stage: ProductionStage; proj
       )}
       {canWrite && (stage.status === "PENDING" || stage.status === "IN_PROGRESS") && (
         <div className="space-y-2" data-testid={`add-task-${stage.id}`}>
-          {error && <Alert severity="error">{error}</Alert>}
-          {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
+          {error ? <ApiErrorNotice error={error} /> : null}
+          {create.isError && <ApiErrorNotice error={create.error} />}
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[200px] flex-1">
               <Field label="Nueva tarea">

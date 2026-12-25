@@ -8,26 +8,9 @@ import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/u
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { useProjectTimeEntries, useCreateTimeEntry, useVoidTimeEntry, useWorkerList, type TimeEntry } from "@/features/workers/hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
+import { fieldError } from "@/lib/api/errors";
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "INVALID_PAYLOAD") return "Datos inválidos. Revise el formulario.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-    if ((error as { status?: number }).status === 403) return "Su rol no permite esta operación.";
-    if ((error as { status?: number }).status === 409) {
-      const message = (error as { message?: string }).message;
-      return message ?? "Conflicto: el registro excede el límite diario o el estado cambió.";
-    }
-    const message = (error as { message?: string }).message;
-    if (message) return message;
-  }
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 function minutesText(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -62,7 +45,7 @@ export function TimeEntriesTab({
   const voidEntry = useVoidTimeEntry(projectId);
   const [voidTarget, setVoidTarget] = useState<TimeEntry | null>(null);
   const [reason, setReason] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
   const [voided, setVoided] = useState<string | null>(null);
 
   const list = entries.data?.items ?? [];
@@ -83,12 +66,12 @@ export function TimeEntriesTab({
       setVoidTarget(null);
       setReason("");
     } catch (e) {
-      setActionError(errorText(e));
+      setActionError(e);
     }
   }
 
   if (entries.isPending) return <Spinner label="Cargando horas…" />;
-  if (entries.isError) return <Alert severity="error">{errorText(entries.error)}</Alert>;
+  if (entries.isError) return <ApiErrorNotice error={entries.error} />;
 
   return (
     <div className="space-y-4">
@@ -155,7 +138,7 @@ export function TimeEntriesTab({
 
       {voidTarget && (
         <Panel className="max-w-xl" title="Anular registro de horas" description="Motivo obligatorio; el movimiento se conserva (no se elimina)." bodyClassName="space-y-3">
-          {actionError && <Alert severity="error">{actionError}</Alert>}
+          {actionError ? <ApiErrorNotice error={actionError} /> : null}
           <Field label="Motivo de anulación (obligatorio)">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="time-entry-void-reason" />
           </Field>
@@ -216,7 +199,7 @@ function CreateTimeEntryForm({
 }) {
   const create = useCreateTimeEntry(projectId);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const {
@@ -259,14 +242,14 @@ function CreateTimeEntryForm({
       reset({ workerId: "", workedOn: today, hours: "", minutes: "0", itemId: "", stageId: "", notes: "" });
       setCreated("Horas registradas. El costo laboral y el resumen se recalcularon en el backend.");
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }
 
   if (!open) {
     return (
       <div className="space-y-2">
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="time-entry-created-note">{created}</SuccessNote>}
         <Button variant="outline" onClick={() => { setCreated(null); setOpen(true); }} data-testid="time-entries-new">
           <Plus size={16} aria-hidden />
@@ -279,9 +262,9 @@ function CreateTimeEntryForm({
   return (
     <Panel className="max-w-2xl" title="Registrar horas" description="Trabajador, fecha y duración; la tarifa la aplica el backend." bodyClassName="space-y-4">
       <form onSubmit={handleSubmit(onSubmit)} data-testid="time-entry-form" noValidate>
-        {error && <Alert severity="error">{error}</Alert>}
+        {error ? <ApiErrorNotice error={error} /> : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Trabajador *" error={errors.workerId?.message}>
+          <Field label="Trabajador *" error={fieldError(create.error, "workerId") ?? errors.workerId?.message}>
             <Select data-testid="time-entry-worker-input" {...register("workerId")}>
               <option value="">Seleccione…</option>
               {[...workerOptions.entries()].map(([id, name]) => (
@@ -289,13 +272,13 @@ function CreateTimeEntryForm({
               ))}
             </Select>
           </Field>
-          <Field label="Fecha trabajada" error={errors.workedOn?.message}>
+          <Field label="Fecha trabajada" error={fieldError(create.error, "workedOn") ?? errors.workedOn?.message}>
             <Input data-testid="time-entry-workedon" type="date" max={today} {...register("workedOn")} />
           </Field>
-          <Field label="Horas" error={errors.hours?.message} hint="0–23">
+          <Field label="Horas" error={fieldError(create.error, "hours") ?? errors.hours?.message} hint="0–23">
             <Input data-testid="time-entry-hours" inputMode="numeric" {...register("hours")} />
           </Field>
-          <Field label="Minutos" error={errors.minutes?.message} hint="0–59">
+          <Field label="Minutos" error={fieldError(create.error, "minutes") ?? errors.minutes?.message} hint="0–59">
             <Input data-testid="time-entry-minutes" inputMode="numeric" {...register("minutes")} />
           </Field>
           <Field label="Partida" hint="Opcional">
@@ -316,7 +299,7 @@ function CreateTimeEntryForm({
               </Select>
             </Field>
           )}
-          <Field label="Notas" error={errors.notes?.message} hint="Opcional">
+          <Field label="Notas" error={fieldError(create.error, "notes") ?? errors.notes?.message} hint="Opcional">
             <Input data-testid="time-entry-notes" {...register("notes")} />
           </Field>
         </div>

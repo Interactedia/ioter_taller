@@ -41,7 +41,7 @@ export function FormDrawer({
   onSuccess?: () => void;
   busy?: boolean;
   submitLabel?: string;
-  error?: string | null;
+  error?: ReactNode | null;
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);

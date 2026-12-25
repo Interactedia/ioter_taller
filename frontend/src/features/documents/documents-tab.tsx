@@ -5,26 +5,11 @@ import { Button, Input, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Panel } from "@/components/ui/ds";
 import { useDeleteDocument, useProjectDocuments, useUploadDocument, type DocumentItem } from "./hooks";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
 
 const ACCEPTED = ".pdf,.jpg,.jpeg,.png,.webp";
 const MAX_BYTES = 25 * 1024 * 1024;
 
-function errorText(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = (error as { code?: string }).code ?? "";
-    if (code === "NOT_AUTHENTICATED") return "Su sesión expiró. Vuelva a iniciar sesión.";
-    if (code === "CSRF_INVALID") return "Token inválido. Recargue la página.";
-    if (code === "ORIGIN_NOT_ALLOWED") return "Origen no autorizado.";
-    if (code === "DOCUMENT_TOO_LARGE") return "El archivo supera 25 MiB.";
-    if (code === "DOCUMENT_TYPE_NOT_ALLOWED") return "Formato no admitido: solo PDF, JPEG, PNG o WebP.";
-    if (code === "UPSTREAM_UNAVAILABLE") return "El backend no está disponible.";
-    if (code === "UPSTREAM_TIMEOUT") return "El backend no respondió a tiempo.";
-    const message = (error as { message?: string }).message;
-    if (message) return message;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return "Error inesperado. Inténtelo de nuevo.";
-}
 
 function dateText(d: string): string {
   return d.slice(0, 10);
@@ -69,17 +54,17 @@ export function DocumentsTab({
   const upload = useUploadDocument(projectId);
   const remove = useDeleteDocument(projectId);
   const [classification, setClassification] = useState<"OPERATIONAL" | "FINANCIAL">("OPERATIONAL");
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<unknown>(null);
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<unknown>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   if (documents.isPending) return <Spinner label="Cargando documentos…" />;
-  if (documents.isError) return <Alert severity="error">{errorText(documents.error)}</Alert>;
+  if (documents.isError) return <ApiErrorNotice error={documents.error} />;
 
   const list = documents.data?.items ?? [];
   // El backend marca la baja con deletedAt; PENDING_DELETE indica baja iniciada
@@ -102,7 +87,7 @@ export function DocumentsTab({
         await upload.mutateAsync(form);
         setUploaded(`Documento "${file.name}" almacenado.`);
       } catch (e) {
-        setUploadError(errorText(e));
+        setUploadError(e);
         return;
       }
     }
@@ -129,7 +114,7 @@ export function DocumentsTab({
         setDeleteReason("");
       }
     } catch (e) {
-      setDeleteError(errorText(e));
+      setDeleteError(e);
     }
   }
 
@@ -186,7 +171,7 @@ export function DocumentsTab({
             </select>
             {upload.isPending && <Spinner label="Subiendo…" />}
           </div>
-          {uploadError && <Alert severity="error">{uploadError}</Alert>}
+          {uploadError ? <ApiErrorNotice error={uploadError} /> : null}
           {uploaded && <SuccessNote data-testid="documents-uploaded-note">{uploaded}</SuccessNote>}
         </Panel>
       )}
@@ -287,7 +272,7 @@ export function DocumentsTab({
               maxLength={500}
               data-testid="documents-delete-reason"
             />
-            {deleteError && <Alert severity="error">{deleteError}</Alert>}
+            {deleteError ? <ApiErrorNotice error={deleteError} /> : null}
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDeleteTarget(null)}>
                 Cancelar

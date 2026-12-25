@@ -1,17 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { Button, Alert } from "@/components/ui/primitives";
+import { ApiErrorNotice } from "@/components/ui/error-notice";
 import { browserApi, clearCsrfToken } from "@/lib/api/browser";
 
 export function LogoutButton({ variant = "outline" }: { variant?: "outline" | "onDark" }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode | null>(null);
 
   async function logout() {
     setBusy(true);
@@ -22,12 +23,16 @@ export function LogoutButton({ variant = "outline" }: { variant?: "outline" | "o
       queryClient.clear();
       clearCsrfToken();
       if (!result.logoutConfirmed) {
-        setError("La sesión local se cerró, pero no se pudo confirmar la revocación remota.");
+        setError(
+          <Alert severity="warning" data-testid="logout-error">
+            La sesión local se cerró, pero no se pudo confirmar la revocación remota.
+          </Alert>,
+        );
         return;
       }
       router.replace("/login");
-    } catch {
-      setError("No se pudo cerrar la sesión. Inténtelo de nuevo.");
+    } catch (e) {
+      setError(<ApiErrorNotice error={e} />);
     } finally {
       setBusy(false);
     }
@@ -35,11 +40,7 @@ export function LogoutButton({ variant = "outline" }: { variant?: "outline" | "o
 
   return (
     <div className="space-y-2">
-      {error && (
-        <Alert severity="warning" data-testid="logout-error">
-          {error}
-        </Alert>
-      )}
+      {error}
       <Button variant={variant} onClick={logout} busy={busy} className="w-full" data-testid="logout-button">
         <LogOut size={16} aria-hidden />
         Cerrar sesión

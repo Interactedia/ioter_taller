@@ -7,6 +7,32 @@ export interface UpstreamError extends Error {
   status: number;
   code?: string;
   message: string;
+  /** Detalles seguros del backend (validación por campo). Nunca trazas ni SQL. */
+  details?: unknown;
+}
+
+/**
+ * Conserva solo detalles inocuos del backend: arreglo de textos o mapa de
+ * valores primitivos. Cualquier otra forma se descarta (ADR-13 §5).
+ */
+export function sanitizeDetails(details: unknown): unknown | undefined {
+  if (Array.isArray(details)) {
+    const items = details
+      .filter((d): d is string => typeof d === "string")
+      .slice(0, 20)
+      .map((d) => d.slice(0, 200));
+    return items.length > 0 ? items : undefined;
+  }
+  if (details && typeof details === "object") {
+    const out: Record<string, string | number | boolean> = {};
+    for (const [key, value] of Object.entries(details as Record<string, unknown>)) {
+      if (Object.keys(out).length >= 20) break;
+      if (typeof value === "string") out[key] = value.slice(0, 200);
+      else if (typeof value === "number" || typeof value === "boolean") out[key] = value;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+  return undefined;
 }
 
 /** Cliente REST de servidor hacia NestJS QA. Sin reintento automático de mutaciones. */
@@ -37,10 +63,17 @@ export async function backendFetch(
   }
 }
 
-export function makeUpstreamError(status: number, code: string, message: string): UpstreamError {
+export function makeUpstreamError(
+  status: number,
+  code: string,
+  message: string,
+  details?: unknown,
+): UpstreamError {
   const error = new Error(message) as UpstreamError;
   error.status = status;
   error.code = code;
+  const safe = sanitizeDetails(details);
+  if (safe !== undefined) error.details = safe;
   return error;
 }
 
@@ -48,12 +81,14 @@ export function makeUpstreamError(status: number, code: string, message: string)
 export async function upstreamErrorFromResponse(response: Response): Promise<UpstreamError> {
   let code = "UPSTREAM_ERROR";
   let message = "Error del backend";
+  let details: unknown;
   try {
-    const body = (await response.json()) as { code?: string; message?: string };
+    const body = (await response.json()) as { code?: string; message?: string; details?: unknown };
     if (body.code) code = body.code;
     if (body.message) message = body.message;
+    details = body.details;
   } catch {
     // cuerpo no JSON: mantener genérico
   }
-  return makeUpstreamError(response.status, code, message);
+  return makeUpstreamError(response.status, code, message, details);
 }
