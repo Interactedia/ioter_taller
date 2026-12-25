@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { add, moneyText, pctOf, sub, vat16 } from "@/lib/money";
 import { ArrowLeft } from "lucide-react";
 import { Button, Field, Input, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, Spinner } from "@/components/ui/table";
@@ -96,8 +97,13 @@ function dateText(d: string | Record<string, never> | null): string {
   return formatDate(typeof d === "string" ? d : null);
 }
 
-function moneyText(v: string | Record<string, never> | null): string {
+function moneyDetailText(v: string | Record<string, never> | null): string {
   return typeof v === "string" ? `$${v}` : "Desconocido";
+}
+
+/** Presenta importes del contrato generado (string decimal o null = desconocido). */
+function sumText(v: string | Record<string, never> | null): string {
+  return typeof v === "string" ? moneyText(v) : "Desconocido";
 }
 
 function errorText(error: unknown): string {
@@ -240,8 +246,8 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
           {canEditOperational && (
             <EditProjectForm id={project.id} initial={{ name: project.name, dueDate: project.dueDate == null ? "" : String(project.dueDate).slice(0, 10) }} />
           )}
-          {canEditFinancial && financial && (
-            <EditFinancialForm id={project.id} status={project.status} financial={project} />
+          {canEditFinancial && isProjectFinancial(project) && (
+            <FinancialEditActions id={project.id} status={project.status} financial={project} />
           )}
           {!canEditOperational && !canEditFinancial && (
             <Alert severity="info">Su rol no permite editar este proyecto.</Alert>
@@ -363,7 +369,8 @@ function HoursTabBridge({ projectId, user, projectStatus }: { projectId: string;
   );
 }
 
-function FinancialSummarySection({ id, project, enabled }: { id: string; project: Project; enabled: boolean }) {  const { data, isPending, isError } = useProjectFinancialSummary(id, enabled);
+function FinancialSummarySection({ id, project, enabled }: { id: string; project: Project; enabled: boolean }) {
+  const { data, isPending, isError } = useProjectFinancialSummary(id, enabled);
 
   if (!enabled) return null;
   if (isPending) return <Spinner label="Cargando resumen financiero…" />;
@@ -371,45 +378,82 @@ function FinancialSummarySection({ id, project, enabled }: { id: string; project
     return <Alert severity="warning">No se pudo cargar el resumen financiero.</Alert>;
   }
 
-  return (
-    <div className="space-y-4" data-testid="financial-summary">
-      <Panel title="Venta y cobranza" description="Lo contratado y lo cobrado.">
-        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          <SummaryItem label="Venta neta" value={moneyText(data.saleAmount)} testId="summary-sale-amount" />
-          <SummaryItem label="IVA de venta" value={moneyText(data.saleTax)} />
-          <SummaryItem label="Total contratado" value={moneyText(data.saleTotal)} testId="summary-sale-total" />
-          <SummaryItem label="Cobrado" value={moneyText(data.collected)} testId="summary-collected" />
-          <SummaryItem label="Saldo pendiente" value={moneyText(data.receivable)} testId="summary-receivable" emphasis />
-        </dl>
-      </Panel>
+  // Valores derivados de presentación (backend ya entrega los campos; aquí solo se agrupan).
+  const currentMarginPct = pctOf(data.currentDirectMarginAmount, data.saleAmount);
+  const currentUtil = moneyText(data.currentDirectMarginAmount);
+  const projectedUtil =
+    data.projectedMarginAmount === null
+      ? "Desconocido"
+      : `$${data.projectedMarginAmount}${data.projectedMarginPct !== null ? ` (${data.projectedMarginPct}%)` : ""}`;
+  const closed = project.status === "CLOSED";
 
-      <Panel title="Costo y margen" description="Presupuesto, gasto proyectado y margen.">
-        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          <SummaryItem label="Presupuesto" value={moneyText(data.budgetAmount)} testId="summary-budget" />
-          <SummaryItem label="Costo directo" value={moneyText(data.directCost)} testId="summary-direct-cost" />
+  return (
+    <div className="space-y-4" data-testid="financial-summary" aria-label="Rentabilidad">
+      <Panel
+        title="Rentabilidad"
+        description="Costos, presupuesto y proyección. Distinto de cobranza: cobrado y saldo están en la pestaña Cobros."
+        actions={
+          <>
+            <EditFinancialDrawerButton id={id} project={project} />
+          </>
+        }
+      >
+        <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Presupuesto */}
+          <SummaryItem label="Venta neta (presupuesto)" value={moneyText(data.saleAmount)} testId="summary-sale-amount" />
+          <SummaryItem label="IVA de venta (presupuesto)" value={moneyText(data.saleTax)} />
+          <SummaryItem label="Costo presupuestado" value={sumText(data.budgetAmount)} testId="summary-budget" />
+
+          {/* Resultado actual */}
+          <SummaryItem label="Gastos acumulados (costo)" value={moneyText(data.expenseCost)} />
+          <SummaryItem label="Mano de obra (costo)" value={moneyText(data.laborCost)} />
+          <SummaryItem label="Costo directo actual" value={moneyText(data.directCost)} testId="summary-direct-cost" />
+          <SummaryItem label="Utilidad actual (provisional)" value={currentUtil} testId="summary-current-util" />
           <SummaryItem
-            label="Costo restante estimado"
-            value={moneyText(data.remainingCostEstimate)}
+            label="Margen actual (provisional)"
+            value={currentMarginPct === null ? "Desconocido" : `${currentMarginPct}%`}
+            testId="summary-current-margin"
+          />
+
+          {/* Proyección */}
+          <SummaryItem
+            label="Costo pendiente estimado"
+            value={sumText(data.remainingCostEstimate)}
             testId="summary-remaining-estimate"
           />
-          <SummaryItem label="Costo proyectado" value={moneyText(data.projectedCost)} testId="summary-projected-cost" />
-          {project.status === "CLOSED" ? (
-            <SummaryItem label="Margen final" value={moneyText(data.finalMarginAmount)} testId="summary-margin" />
+          <SummaryItem label="Costo final proyectado" value={sumText(data.projectedCost)} testId="summary-projected-cost" />
+          {closed ? (
+            <SummaryItem label="Utilidad final" value={sumText(data.finalMarginAmount)} testId="summary-margin" emphasis />
           ) : (
-            <SummaryItem
-              label="Margen proyectado"
-              value={
-                data.projectedMarginAmount === null
-                  ? "Desconocido"
-                  : `$${data.projectedMarginAmount}${data.projectedMarginPct !== null ? ` (${data.projectedMarginPct}%)` : ""}`
-              }
-              testId="summary-margin"
-              emphasis
-            />
+            <SummaryItem label="Utilidad proyectada" value={projectedUtil} testId="summary-margin" emphasis />
           )}
-        </dl>
+        </div>
+        <p className="text-muted-foreground mt-4 text-xs">
+          Utilidad = venta neta − costo. No equivale a flujo de efectivo: cobros y saldo se consultan en la pestaña Cobros.
+        </p>
       </Panel>
     </div>
+  );
+}
+
+/** Acción visible de la sección Rentabilidad: abre la edición financiera en drawer. */
+function EditFinancialDrawerButton({ id, project }: { id: string; project: Project }) {
+  const [open, setOpen] = useState(false);
+  if (!isProjectFinancial(project)) return null;
+  const financial = project;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)} data-testid="financial-edit-open">
+        Editar presupuesto
+      </Button>
+      <EditFinancialDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        id={id}
+        status={project.status}
+        financial={financial}
+      />
+    </>
   );
 }
 
@@ -436,7 +480,6 @@ function SummaryItem({
     />
   );
 }
-
 // ─── Edición general (solo campos operativos) ───
 
 function EditProjectForm({ id, initial }: { id: string; initial: { name: string; dueDate: string } }) {
@@ -479,13 +522,37 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
   );
 }
 
-// ─── Edición financiera (permiso projects:financial) ───
+// ─── Edición financiera (permiso projects:financial; drawer) ───
 
-function EditFinancialForm({
+function FinancialEditActions({
   id,
   status,
   financial,
 }: {
+  id: string;
+  status: ProjectStatus;
+  financial: Extract<Project, { saleAmount: string }>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)} data-testid="financial-edit-open-panel">
+        Actualizar costos pendientes
+      </Button>
+      <EditFinancialDrawer open={open} onClose={() => setOpen(false)} id={id} status={status} financial={financial} />
+    </>
+  );
+}
+
+function EditFinancialDrawer({
+  open,
+  onClose,
+  id,
+  status,
+  financial,
+}: {
+  open: boolean;
+  onClose: () => void;
   id: string;
   status: ProjectStatus;
   financial: Extract<Project, { saleAmount: string }>;
@@ -495,6 +562,8 @@ function EditFinancialForm({
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<FinancialEditForm>({
     resolver: zodResolver(financialEditSchema),
@@ -506,7 +575,6 @@ function EditFinancialForm({
         typeof financial.remainingCostEstimate === "string" ? financial.remainingCostEstimate : "",
     },
   });
-
   const fields = {
     priceEditable: status === "DRAFT" || status === "ACTIVE",
     estimateEditable: status === "ACTIVE" || status === "ON_HOLD",
@@ -533,72 +601,128 @@ function EditFinancialForm({
     setSaved(true);
   }
 
+  // Vista previa de utilidad y margen presupuestados (presentación, no regla de negocio).
+  const sale = watch("saleAmount") ?? "";
+  const tax = watch("saleTax") ?? "";
+  const budget = watch("budgetAmount") ?? "";
+  const previewUtil = sub(sale, budget);
+  const previewMargin = pctOf(previewUtil ?? "", sale);
+  const vatPreview = vat16(sale);
+
   const moneyPattern = { pattern: /^\d+(\.\d{1,2})?$/ } as const;
 
   return (
-    <Panel
-      className="max-w-2xl"
+    <FormDrawer
+      open={open}
       title="Edición financiera"
-      description="Importe de venta, presupuesto y estimación de costo restante."
-      bodyClassName="space-y-4"
+      description="Importe de venta, presupuesto y estimación de costo restante. El backend valida permisos y estado."
+      onClose={() => {
+        setSaved(false);
+        onClose();
+      }}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={isSubmitting || mutation.isPending}
+      submitLabel="Guardar cambios financieros"
+      error={mutation.isError ? errorText(mutation.error) : null}
     >
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="financial-edit-form" noValidate>
-        {fields.note && <Alert severity="info">{fields.note}</Alert>}
-        {mutation.isError && <Alert severity="error">{errorText(mutation.error)}</Alert>}
-        {saved && (
-          <SuccessNote data-testid="financial-edit-saved">Cambios financieros guardados.</SuccessNote>
-        )}
-        <div className="space-y-4">
-          {fields.priceEditable && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Venta neta" error={errors.saleAmount?.message}>
-                <Input
-                  data-testid="financial-edit-sale-amount"
-                  inputMode="decimal"
-                  {...register("saleAmount", moneyPattern)}
-                  aria-invalid={errors.saleAmount ? true : undefined}
-                />
-              </Field>
-              <Field label="IVA de venta" error={errors.saleTax?.message}>
-                <Input
-                  data-testid="financial-edit-sale-tax"
-                  inputMode="decimal"
-                  {...register("saleTax", moneyPattern)}
-                  aria-invalid={errors.saleTax ? true : undefined}
-                />
-              </Field>
-              <Field label="Presupuesto" error={errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
-                <Input
-                  data-testid="financial-edit-budget"
-                  inputMode="decimal"
-                  {...register("budgetAmount", moneyPattern)}
-                  aria-invalid={errors.budgetAmount ? true : undefined}
-                />
-              </Field>
-            </div>
-          )}
-          {fields.estimateEditable && (
-            <Field
-              label="Estimación de costo restante"
-              error={errors.remainingCostEstimate?.message}
-              hint="Vacío = desconocido (no se modifica)"
-            >
+      {fields.note && <Alert severity="info">{fields.note}</Alert>}
+      {saved && (
+        <SuccessNote data-testid="financial-edit-saved">Cambios financieros guardados.</SuccessNote>
+      )}
+      {fields.priceEditable && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Venta neta" error={errors.saleAmount?.message}>
+            <Input
+              data-testid="financial-edit-sale-amount"
+              inputMode="decimal"
+              {...register("saleAmount", moneyPattern)}
+              aria-invalid={errors.saleAmount ? true : undefined}
+            />
+          </Field>
+          <Field
+            label="IVA de venta"
+            error={errors.saleTax?.message}
+            hint="Automático 16% al editar la venta; ajustable manualmente."
+          >
+            <div className="flex gap-2">
               <Input
-                data-testid="financial-edit-remaining"
+                data-testid="financial-edit-sale-tax"
                 inputMode="decimal"
-                {...register("remainingCostEstimate", moneyPattern)}
-                aria-invalid={errors.remainingCostEstimate ? true : undefined}
+                className="flex-1"
+                {...register("saleTax", moneyPattern)}
+                aria-invalid={errors.saleTax ? true : undefined}
               />
-            </Field>
-          )}
-          <Button type="submit" busy={isSubmitting || mutation.isPending} data-testid="financial-edit-submit">
-            Guardar cambios financieros
-          </Button>
+              <Button
+                type="button"
+                variant="outline"
+                title="Calcular IVA 16% sobre la venta neta"
+                onClick={() => {
+                  if (vatPreview !== null) {
+                    setValue("saleTax", vatPreview, { shouldValidate: true, shouldDirty: true });
+                  }
+                }}
+                data-testid="financial-edit-vat-16"
+              >
+                16%
+              </Button>
+            </div>
+          </Field>
+          <Field label="Presupuesto" error={errors.budgetAmount?.message} hint="Vacío = desconocido (no se modifica)">
+            <Input
+              data-testid="financial-edit-budget"
+              inputMode="decimal"
+              {...register("budgetAmount", moneyPattern)}
+              aria-invalid={errors.budgetAmount ? true : undefined}
+            />
+          </Field>
         </div>
-      </form>
-    </Panel>
+      )}
+      {fields.estimateEditable && (
+        <Field
+          label="Costo pendiente estimado"
+          error={errors.remainingCostEstimate?.message}
+          hint="Vacío = desconocido (no se modifica)"
+        >
+          <Input
+            data-testid="financial-edit-remaining"
+            inputMode="decimal"
+            {...register("remainingCostEstimate", moneyPattern)}
+            aria-invalid={errors.remainingCostEstimate ? true : undefined}
+          />
+        </Field>
+      )}
+      <div className="bg-muted/40 border-border rounded-md border px-3 py-3" data-testid="financial-preview">
+        <p className="text-muted-foreground text-[12px] font-semibold">Vista previa presupuestada</p>
+        <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
+          <div>
+            <dt className="text-muted-foreground text-xs">Total con impuestos</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="preview-total">
+              {moneyPreviewText(add(sale ?? "", tax ?? ""))}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">Utilidad presupuestada</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="preview-util">
+              {moneyPreviewText(previewUtil)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">Margen presupuestado</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="preview-margin">
+              {previewMargin === null ? "Desconocido" : `${previewMargin}%`}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </FormDrawer>
   );
 }
+
+function moneyPreviewText(v: string | null): string {
+  if (v === null || v === "") return "Desconocido";
+  return `$${v}`;
+}
+
 
 // ─── Transiciones de estado (matriz ADR-07; el backend decide) ───
 

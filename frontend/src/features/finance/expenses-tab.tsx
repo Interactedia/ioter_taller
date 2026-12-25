@@ -7,6 +7,8 @@ import { Ban, CircleCheck, Plus } from "lucide-react";
 import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
+import { FormDrawer } from "@/components/ui/form-drawer";
+import { formatDate } from "@/lib/dates";
 import {
   useCreateExpense,
   useExpenses,
@@ -34,7 +36,7 @@ function errorText(error: unknown): string {
 }
 
 const moneyText = (v: string) => `$${v}`;
-const dateText = (d: string) => d.slice(0, 10);
+const dateText = (d: string) => formatDate(d);
 const newClientRequestId = () => crypto.randomUUID();
 
 /** Pestaña Gastos del expediente (FE05). Totales y estados de pago los deriva el
@@ -263,66 +265,64 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
   }
 
   return (
-    <Panel className="max-w-2xl" title="Registrar gasto" description="Costo incurrido aunque esté impagado; idempotente." bodyClassName="space-y-4">
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="expense-form" noValidate>
-        {error && <Alert severity="error">{error}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Categoría" error={errors.categoryId?.message}>
-            <Select data-testid="expense-category" {...register("categoryId")}>
-              <option value="">Seleccione…</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Proveedor" hint="Opcional">
-            <Select data-testid="expense-supplier" {...register("supplierId")}>
-              <option value="">Sin proveedor</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Descripción" error={errors.description?.message}>
-            <Input data-testid="expense-description" {...register("description")} />
-          </Field>
-          <Field label="Partida" hint="Opcional: asigna el gasto a una partida" error={errors.itemId?.message}>
-            <Select data-testid="expense-item" {...register("itemId")}>
-              <option value="">Sin partida</option>
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>{i.name}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Importe neto" error={errors.netAmount?.message}>
-            <Input data-testid="expense-net" inputMode="decimal" {...register("netAmount")} />
-          </Field>
-          <Field label="Impuesto registrado" error={errors.taxAmount?.message}>
-            <Input data-testid="expense-tax" inputMode="decimal" {...register("taxAmount")} />
-          </Field>
-          <Field label="Impuesto no recuperable" error={errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
-            <Input data-testid="expense-nonrecoverable" inputMode="decimal" {...register("nonRecoverableTax")} />
-          </Field>
-          <Field label="Fecha incurrido" error={errors.incurredOn?.message}>
-            <Input data-testid="expense-incurredon" type="date" max={today} {...register("incurredOn")} />
-          </Field>
-          <Field label="Pagado el" error={errors.paidOn?.message} hint="Opcional; vacío = pendiente de pago">
-            <Input data-testid="expense-paidon" type="date" min={undefined} {...register("paidOn")} />
-          </Field>
-          <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
-            <Input data-testid="expense-reference" {...register("reference")} />
-          </Field>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="submit" busy={create.isPending || isSubmitting} data-testid="expense-submit">
-            <CircleCheck size={16} aria-hidden />
-            Registrar gasto
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-            Cancelar
-          </Button>
-        </div>
-      </form>
-    </Panel>
+    <FormDrawer
+      open={open}
+      title="Registrar gasto"
+      description="Costo incurrido aunque esté impagado; idempotente."
+      onClose={() => setOpen(false)}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={create.isPending || isSubmitting}
+      submitLabel="Registrar gasto"
+      error={error}
+    >
+      {error && <Alert severity="error">{error}</Alert>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Categoría" error={errors.categoryId?.message}>
+          <Select data-testid="expense-category" {...register("categoryId")}>
+            <option value="">Seleccione…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Proveedor" hint="Opcional">
+          <Select data-testid="expense-supplier" {...register("supplierId")}>
+            <option value="">Sin proveedor</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Descripción" error={errors.description?.message}>
+          <Input data-testid="expense-description" {...register("description")} />
+        </Field>
+        <Field label="Partida" hint="Opcional: asigna el gasto a una partida" error={errors.itemId?.message}>
+          <Select data-testid="expense-item" {...register("itemId")}>
+            <option value="">Sin partida</option>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>{i.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Importe neto" error={errors.netAmount?.message}>
+          <Input data-testid="expense-net" inputMode="decimal" {...register("netAmount")} />
+        </Field>
+        <Field label="Impuesto registrado" error={errors.taxAmount?.message}>
+          <Input data-testid="expense-tax" inputMode="decimal" {...register("taxAmount")} />
+        </Field>
+        <Field label="Impuesto no recuperable" error={errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
+          <Input data-testid="expense-nonrecoverable" inputMode="decimal" {...register("nonRecoverableTax")} />
+        </Field>
+        <Field label="Fecha incurrido" error={errors.incurredOn?.message}>
+          <Input data-testid="expense-incurredon" type="date" max={today} {...register("incurredOn")} />
+        </Field>
+        <Field label="Pagado el" error={errors.paidOn?.message} hint="Opcional; vacío = pendiente de pago">
+          <Input data-testid="expense-paidon" type="date" min={undefined} {...register("paidOn")} />
+        </Field>
+        <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
+          <Input data-testid="expense-reference" {...register("reference")} />
+        </Field>
+      </div>
+    </FormDrawer>
   );
 }

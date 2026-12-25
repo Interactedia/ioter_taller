@@ -3,10 +3,12 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Ban, CircleCheck, Plus } from "lucide-react";
+import { Ban, Plus } from "lucide-react";
 import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
+import { FormDrawer } from "@/components/ui/form-drawer";
+import { formatDate } from "@/lib/dates";
 import { useCreatePayment, usePayments, useVoidPayment, type Payment } from "./hooks";
 
 const PAYMENT_METHODS: Record<Payment["method"], string> = {
@@ -37,7 +39,7 @@ function moneyText(v: string): string {
 }
 
 function dateText(d: string): string {
-  return d.slice(0, 10);
+  return formatDate(d);
 }
 
 function newClientRequestId(): string {
@@ -208,37 +210,34 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Panel className="max-w-2xl" title="Registrar cobro" description="Anticipo, abono o liquidación; idempotente." bodyClassName="space-y-4">
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="payment-form" noValidate>
-        {error && <Alert severity="error">{error}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Importe" error={errors.amount?.message}>
-            <Input data-testid="payment-amount" inputMode="decimal" {...register("amount")} />
-          </Field>
-          <Field label="Fecha" error={errors.paidOn?.message}>
-            <Input data-testid="payment-paidon" type="date" max={today} {...register("paidOn")} />
-          </Field>
-          <Field label="Método">
-            <Select data-testid="payment-method" {...register("method")}>
-              {Object.entries(PAYMENT_METHODS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
-            <Input data-testid="payment-reference" {...register("reference")} />
-          </Field>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="submit" busy={create.isPending || isSubmitting} data-testid="payment-submit">
-            <CircleCheck size={16} aria-hidden />
-            Registrar cobro
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-            Cancelar
-          </Button>
-        </div>
-      </form>
-    </Panel>
+    <FormDrawer
+      open={open}
+      title="Registrar cobro"
+      description="Anticipo, abono o liquidación; idempotente."
+      onClose={() => setOpen(false)}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={create.isPending || isSubmitting}
+      submitLabel="Registrar cobro"
+      error={error}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Importe" error={errors.amount?.message}>
+          <Input data-testid="payment-amount" inputMode="decimal" {...register("amount")} />
+        </Field>
+        <Field label="Fecha" error={errors.paidOn?.message}>
+          <Input data-testid="payment-paidon" type="date" max={today} {...register("paidOn")} />
+        </Field>
+        <Field label="Método">
+          <Select data-testid="payment-method" {...register("method")}>
+            {Object.entries(PAYMENT_METHODS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Referencia" error={errors.reference?.message} hint="Opcional">
+          <Input data-testid="payment-reference" {...register("reference")} />
+        </Field>
+      </div>
+    </FormDrawer>
   );
 }

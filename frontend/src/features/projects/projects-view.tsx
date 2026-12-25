@@ -114,7 +114,7 @@ export function ProjectsView({ user }: { user: MeUser }) {
         <Table
           head={
             canSeeFinancial
-              ? ["Folio", "Nombre", "Estado", "Entrega", "Avance", "Total"]
+              ? ["Folio", "Nombre", "Estado", "Entrega", "Avance", "Venta neta", "Total"]
               : ["Folio", "Nombre", "Estado", "Entrega", "Avance"]
           }
         >
@@ -138,9 +138,14 @@ export function ProjectsView({ user }: { user: MeUser }) {
                 <Meter value={p.progress} label={`${p.progress}%`} className="min-w-32" />
               </td>
               {canSeeFinancial && (
-                <td className="tnum px-3 py-3 font-medium">
-                  {isProjectFinancial(p) ? money(p.saleTotal) : "—"}
-                </td>
+                <>
+                  <td className="tnum px-3 py-3">
+                    {isProjectFinancial(p) ? money(p.saleAmount) : "—"}
+                  </td>
+                  <td className="tnum px-3 py-3 font-medium">
+                    {isProjectFinancial(p) ? money(p.saleTotal) : "—"}
+                  </td>
+                </>
               )}
             </tr>
           ))}
