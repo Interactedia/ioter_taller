@@ -137,6 +137,11 @@ export const browserApi = {
   templates: {
     list: () => request<unknown>("/api/templates?active=true"),
   },
+  dashboard: {
+    operations: () => request<unknown>("/api/dashboard/operations"),
+    finance: (query = "") => request<unknown>(`/api/dashboard/finance${query}`),
+    workforce: (query = "") => request<unknown>(`/api/dashboard/workforce${query}`),
+  },
   documents: {
     list: (projectId: string, query = "") =>
       request<unknown>(`/api/projects/${projectId}/documents${query}`),

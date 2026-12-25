@@ -1,5 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateDashboard } from "@/features/dashboard/hooks";
 import { browserApi, ApiError } from "@/lib/api/browser";
 import type { components } from "@/types/api-generated";
 
@@ -17,6 +18,7 @@ function invalidateProduction(queryClient: ReturnType<typeof useQueryClient>, pr
   void queryClient.invalidateQueries({ queryKey: ["production", projectId] });
   // El avance del proyecto vive en el detalle; se refresca tras cada mutación.
   void queryClient.invalidateQueries({ queryKey: ["projects"] });
+  invalidateDashboard(queryClient);
 }
 
 export function useProductionItems(projectId: string, enabled = true) {

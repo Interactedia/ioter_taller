@@ -184,3 +184,5 @@ export const TIME_ENTRY_QUERY_KEYS = ["page", "limit", "workerId", "itemId", "st
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
 export const TEMPLATE_QUERY_KEYS = ["q", "active"] as const;
+export const DASHBOARD_FINANCE_QUERY_KEYS = ["customerId", "status"] as const;
+export const DASHBOARD_WORKFORCE_QUERY_KEYS = ["from", "to", "status", "customerId", "includeLaborCost"] as const;

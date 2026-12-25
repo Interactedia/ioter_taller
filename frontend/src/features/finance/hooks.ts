@@ -1,5 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateDashboard } from "@/features/dashboard/hooks";
 import { browserApi } from "@/lib/api/browser";
 import type { components } from "@/types/api-generated";
 
@@ -19,6 +20,7 @@ function invalidateFinance(queryClient: ReturnType<typeof useQueryClient>, proje
   void queryClient.invalidateQueries({ queryKey: ["expenses", projectId] });
   void queryClient.invalidateQueries({ queryKey: ["financial-summary", projectId] });
   void queryClient.invalidateQueries({ queryKey: ["projects"] });
+  invalidateDashboard(queryClient);
 }
 
 export function usePayments(projectId: string, enabled: boolean) {

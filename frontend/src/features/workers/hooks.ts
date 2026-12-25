@@ -1,5 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateDashboard } from "@/features/dashboard/hooks";
 import { browserApi } from "@/lib/api/browser";
 import type { components } from "@/types/api-generated";
 
@@ -54,6 +55,7 @@ function invalidateTimeEntries(
   void queryClient.invalidateQueries({ queryKey: timeEntryKeys.scope });
   void queryClient.invalidateQueries({ queryKey: ["financial-summary", projectId] });
   void queryClient.invalidateQueries({ queryKey: ["projects"] });
+  invalidateDashboard(queryClient);
 }
 
 export function useWorkerList(userId: string, params: WorkerListParams) {
