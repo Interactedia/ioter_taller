@@ -12,7 +12,7 @@ export interface UpstreamError extends Error {
 /** Cliente REST de servidor hacia NestJS QA. Sin reintento automático de mutaciones. */
 export async function backendFetch(
   path: string,
-  init: RequestInit & { body?: string } = {},
+  init: RequestInit & { body?: string | FormData } = {},
 ): Promise<Response> {
   const url = `${BASE}${path}`;
   const controller = new AbortController();
@@ -23,7 +23,9 @@ export async function backendFetch(
       signal: controller.signal,
       // No cachear respuestas autenticadas; el BFF actúa por petición.
       cache: "no-store",
-      headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+      headers: init.body instanceof FormData
+        ? (init.headers ?? {}) // FormData fija su propio boundary
+        : { "content-type": "application/json", ...(init.headers ?? {}) },
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {

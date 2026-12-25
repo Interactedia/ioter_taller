@@ -137,6 +137,37 @@ export const browserApi = {
   templates: {
     list: () => request<unknown>("/api/templates?active=true"),
   },
+  documents: {
+    list: (projectId: string, query = "") =>
+      request<unknown>(`/api/projects/${projectId}/documents${query}`),
+    // Subida multipart: sin content-type JSON; FormData fija su propio boundary.
+    upload: async (projectId: string, form: FormData): Promise<unknown> => {
+      const headers = new Headers();
+      const csrf = await loadCsrfToken();
+      if (csrf) headers.set("x-ioter-csrf", csrf);
+      const response = await fetch(`/api/projects/${projectId}/documents`, {
+        method: "POST",
+        body: form,
+        headers,
+        credentials: "same-origin",
+      });
+      if (!response.ok) {
+        let code = "UNEXPECTED";
+        let message = "Error inesperado";
+        try {
+          const body = (await response.json()) as { code?: string; message?: string };
+          if (body.code) code = body.code;
+          if (body.message) message = body.message;
+        } catch {
+          /* respuesta sin JSON */
+        }
+        throw new ApiError(response.status, code, message);
+      }
+      return (await response.json()) as unknown;
+    },
+    delete: (id: string, reason: string) =>
+      request<unknown>(`/api/documents/${id}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+  },
   production: {
     listItems: (projectId: string) => request<unknown>(`/api/projects/${projectId}/items`),
     createItem: (projectId: string, input: unknown) =>

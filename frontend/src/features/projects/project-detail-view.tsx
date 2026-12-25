@@ -15,6 +15,7 @@ import { useProductionItems } from "@/features/production/hooks";
 import { PaymentsTab } from "@/features/finance/payments-tab";
 import { ExpensesTab } from "@/features/finance/expenses-tab";
 import { TimeEntriesTab } from "@/features/production/time-entries-tab";
+import { DocumentsTab } from "@/features/documents/documents-tab";
 import {
   useProjectDetail,
   useUpdateProject,
@@ -121,7 +122,7 @@ const TABS: { key: TabKey; label: string; enabled: boolean }[] = [
   { key: "cobros", label: "Cobros", enabled: true },
   { key: "gastos", label: "Gastos", enabled: true },
   { key: "horas", label: "Horas", enabled: true },
-  { key: "documentos", label: "Documentos", enabled: false },
+  { key: "documentos", label: "Documentos", enabled: true },
   { key: "historial", label: "Historial", enabled: true },
 ];
 
@@ -257,7 +258,15 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
         <FinanceTabsBridge tab="gastos" projectId={project.id} user={user} />
       )}
       {tab === "horas" && <HoursTabBridge projectId={project.id} user={user} projectStatus={project.status} />}
-      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && tab !== "cobros" && tab !== "gastos" && tab !== "horas" && (
+      {tab === "documentos" && (
+        <DocumentsTab
+          projectId={project.id}
+          canUpload={roleHasPermission(user.role, "expenses:write")}
+          canDelete={roleHasPermission(user.role, "expenses:void")}
+          projectStatusClosed={project.status === "CLOSED" || project.status === "CANCELLED"}
+        />
+      )}
+      {tab !== "resumen" && tab !== "historial" && tab !== "produccion" && tab !== "cobros" && tab !== "gastos" && tab !== "horas" && tab !== "documentos" && (
         <Alert severity="info">Esta sección estará disponible próximamente.</Alert>
       )}
     </div>
