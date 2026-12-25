@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Factory, LayoutDashboard, Menu, Users, HardHat, X } from "lucide-react";
+import { Factory, LayoutDashboard, Menu, Users, HardHat, Boxes, ShieldCheck, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
 import { ROLE_LABELS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
@@ -14,6 +14,8 @@ const SECTIONS = [
   { href: "/customers", label: "Clientes", icon: Users, permission: "customers:read" },
   { href: "/projects", label: "Proyectos", icon: Factory, permission: "projects:read" },
   { href: "/workers", label: "Trabajadores", icon: HardHat, permission: "workers:read" },
+  { href: "/catalogs", label: "Catálogos", icon: Boxes, permission: "suppliers:read" },
+  { href: "/admin", label: "Administración", icon: ShieldCheck, permission: "users:read" },
 ] as const;
 
 function initials(name: string) {
@@ -26,6 +28,9 @@ function initials(name: string) {
 }
 
 function sectionLabel(pathname: string) {
+  if (pathname.startsWith("/admin")) return "Administración";
+  if (pathname.startsWith("/catalogs")) return "Catálogos";
+  if (pathname.startsWith("/account")) return "Mi cuenta";
   if (pathname.startsWith("/customers/")) return "Cliente";
   if (pathname.startsWith("/customers")) return "Clientes";
   if (pathname.startsWith("/projects/")) return "Expediente de proyecto";
@@ -87,7 +92,9 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
           {initials(user.name)}
         </span>
         <div className="min-w-0">
-          <p className="text-on-dark truncate text-sm font-semibold">{user.name}</p>
+          <Link href="/account" className="text-on-dark hover:text-accent block truncate text-sm font-semibold" title="Mi cuenta">
+            {user.name}
+          </Link>
           <p className="text-on-dark-muted truncate text-xs">{ROLE_LABELS[user.role]}</p>
         </div>
       </div>
@@ -166,7 +173,7 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
       {/* Barra inferior móvil: destinos frecuentes al alcance del pulgar */}
       <nav
         aria-label="Navegación rápida"
-        className="bg-ink text-on-dark fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-ink-line lg:hidden"
+        className="bg-ink text-on-dark fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-ink-line lg:hidden"
       >
         {sections.map((section) => {
           const Icon = section.icon;

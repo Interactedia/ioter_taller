@@ -136,6 +136,51 @@ export const browserApi = {
   },
   templates: {
     list: () => request<unknown>("/api/templates?active=true"),
+    listAll: () => request<unknown>("/api/templates"),
+    create: (input: unknown) =>
+      request<unknown>("/api/templates/create", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/templates/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    replaceStages: (id: string, input: unknown) =>
+      request<unknown>(`/api/templates/${id}/stages`, { method: "PUT", body: JSON.stringify(input) }),
+    archive: (id: string) => request<unknown>(`/api/templates/${id}/archive`, { method: "POST" }),
+  },
+  users: {
+    list: (query = "") => request<unknown>(`/api/users${query}`),
+    get: (id: string) => request<unknown>(`/api/users/${id}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/users", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    deactivate: (id: string) => request<unknown>(`/api/users/${id}/deactivate`, { method: "POST" }),
+    resetPassword: (id: string, newPassword: string) =>
+      request<{ revokedSessions: number }>(`/api/users/${id}/reset-password`, {
+        method: "POST",
+        body: JSON.stringify({ newPassword }),
+      }),
+  },
+  suppliers: {
+    list: (query = "") => request<unknown>(`/api/suppliers${query}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/suppliers", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/suppliers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    archive: (id: string) => request<unknown>(`/api/suppliers/${id}/archive`, { method: "POST" }),
+  },
+  expenseCategories: {
+    list: (query = "") => request<unknown>(`/api/expense-categories${query}`),
+    create: (input: unknown) =>
+      request<unknown>("/api/expense-categories", { method: "POST", body: JSON.stringify(input) }),
+    update: (id: string, input: unknown) =>
+      request<unknown>(`/api/expense-categories/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    archive: (id: string) => request<unknown>(`/api/expense-categories/${id}/archive`, { method: "POST" }),
+  },
+  account: {
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<{ ok: boolean }>("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      }),
   },
   dashboard: {
     operations: () => request<unknown>("/api/dashboard/operations"),

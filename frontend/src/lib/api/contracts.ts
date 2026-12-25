@@ -178,11 +178,76 @@ export const createTimeEntrySchema = z.strictObject({
 
 export const voidTimeEntrySchema = z.strictObject({ reason });
 
+// ---------- Administración: usuarios (espejo de backend/src/users/dto/user.dto.ts) ----------
+export const createUserSchema = z.strictObject({
+  email: z.string().email().max(320),
+  name: z.string().min(1).max(200),
+  password: z.string().min(8).max(128),
+  role: z.enum(["ADMIN", "SUPERVISOR", "FINANCE", "VIEWER"]),
+});
+
+export const updateUserSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  email: z.string().email().max(320).optional(),
+  role: z.enum(["ADMIN", "SUPERVISOR", "FINANCE", "VIEWER"]).optional(),
+  active: z.boolean().optional(),
+});
+
+export const resetPasswordSchema = z.strictObject({
+  newPassword: z.string().min(8).max(128),
+});
+
+export const changePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+
+// ---------- Catálogos (espejo de suppliers y expense-categories) ----------
+export const createSupplierSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  contactName: optionalText(200),
+  email: optionalText(320),
+  phone: optionalText(50),
+});
+
+export const updateSupplierSchema = createSupplierSchema.partial();
+
+export const createExpenseCategorySchema = z.strictObject({
+  name: z.string().min(1).max(200),
+});
+
+export const updateExpenseCategorySchema = createExpenseCategorySchema;
+
+// ---------- Plantillas (espejo de production.dto.ts, sección Plantillas) ----------
+const templateStageInput = z.strictObject({
+  name: z.string().min(1).max(200),
+  weight: positiveInt,
+  position: positiveInt,
+});
+
+export const createTemplateSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  description: z.string().optional(),
+  stages: z.array(templateStageInput).min(1),
+});
+
+export const updateTemplateSchema = z.strictObject({
+  name: z.string().min(1).max(200).optional(),
+  description: z.string().optional(),
+});
+
+export const replaceTemplateStagesSchema = z.strictObject({
+  stages: z.array(templateStageInput).min(1),
+});
+
 /** Campos de búsqueda permitidos por endpoint (ADR-13 §BFF: sin proxy abierto). */
 export const WORKER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const TIME_ENTRY_QUERY_KEYS = ["page", "limit", "workerId", "itemId", "stageId", "from", "to", "voided"] as const;
 export const CUSTOMER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const PROJECT_QUERY_KEYS = ["q", "customerId", "status", "page", "limit"] as const;
 export const TEMPLATE_QUERY_KEYS = ["q", "active"] as const;
+export const USER_QUERY_KEYS = ["q", "role", "active", "page", "limit"] as const;
+export const SUPPLIER_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
+export const EXPENSE_CATEGORY_QUERY_KEYS = ["q", "active", "page", "limit"] as const;
 export const DASHBOARD_FINANCE_QUERY_KEYS = ["customerId", "status"] as const;
 export const DASHBOARD_WORKFORCE_QUERY_KEYS = ["from", "to", "status", "customerId", "includeLaborCost"] as const;
