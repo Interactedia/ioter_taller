@@ -219,7 +219,7 @@ export class ProductionController {
   @Post('stages/:id/status')
   @RequirePermissions(Permission.ProductionWrite)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Bloquea u omite etapa con motivo; completar exige tareas DONE.' })
+  @ApiOperation({ summary: 'Bloquea u omite etapa con motivo; completar exige tareas DONE y fija avance 100.' })
   @ApiOkResponse({ type: StageDto })
   setStageStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetStageStatusDto): Promise<StageDto> {
     return this.production.setStageStatus(id, dto);

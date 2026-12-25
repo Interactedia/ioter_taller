@@ -498,9 +498,18 @@ export class ProductionService {
           if (pending > 0) {
             throw AppException.conflict('STAGE_TASKS_PENDING', 'No se puede completar la etapa con tareas pendientes');
           }
+          // Completar fija avance 100: el estado ordinario se deriva del avance (ADR-07).
+          const now = new Date();
           await tx.projectStage.update({
             where: { id },
-            data: { status: StageStatus.COMPLETED, completedAt: new Date(), blockReason: null, skipReason: null },
+            data: {
+              status: StageStatus.COMPLETED,
+              progress: 100,
+              completedAt: now,
+              ...(stage.startedAt === null ? { startedAt: now } : {}),
+              blockReason: null,
+              skipReason: null,
+            },
             select: STAGE_SELECT,
           });
         } else if (dto.status === StageStatus.PENDING || dto.status === StageStatus.IN_PROGRESS) {

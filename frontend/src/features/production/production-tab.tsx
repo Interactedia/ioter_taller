@@ -572,7 +572,7 @@ function StageCard({
             </Field>
           )}
           {dialog === "complete" && (
-            <p className="text-sm">Completar exige todas las tareas hechas; el backend lo verifica.</p>
+            <p className="text-sm">Completar exige todas las tareas hechas y deja el avance de la etapa en 100%; el backend lo verifica.</p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button busy={action.isPending} onClick={() => void run()} data-testid="stage-dialog-apply">
