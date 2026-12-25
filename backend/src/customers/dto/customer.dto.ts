@@ -64,6 +64,21 @@ export class UpdateCustomerDto {
   notes?: string;
 }
 
+export class CustomerProjectCountsDto {
+  @ApiProperty({ format: 'uuid' })
+  customerId: string;
+  @ApiProperty({
+    description:
+      'Total historico de proyectos registrados (incluye borradores y cancelados).',
+    example: 5,
+  })
+  totalProjects: number;
+  @ApiProperty({ description: 'Proyectos en estados operativos ACTIVE u ON_HOLD.', example: 2 })
+  activeProjects: number;
+  @ApiProperty({ description: 'Proyectos DELIVERED o CLOSED.', example: 1 })
+  deliveredProjects: number;
+}
+
 export class CustomerDto {
   @ApiProperty({ format: 'uuid' })
   id: string;

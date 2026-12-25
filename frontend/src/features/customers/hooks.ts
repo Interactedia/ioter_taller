@@ -4,6 +4,7 @@ import { browserApi, ApiError } from "@/lib/api/browser";
 import type { components } from "@/types/api-generated";
 
 export type Customer = components["schemas"]["CustomerDto"];
+export type CustomerProjectCounts = components["schemas"]["CustomerProjectCountsDto"];
 export type CreateCustomerInput = components["schemas"]["CreateCustomerDto"];
 export type UpdateCustomerInput = components["schemas"]["UpdateCustomerDto"];
 export type CustomerList = components["schemas"]["ListResponseDto"] & { items?: Customer[] };
@@ -29,6 +30,13 @@ export function useCustomerList(userId: string, params: CustomerListParams) {
   return useQuery({
     queryKey: customerKeys.list(userId, params),
     queryFn: () => browserApi.customers.list(qs(params)),
+  });
+}
+
+export function useCustomerProjectCounts(userId: string) {
+  return useQuery({
+    queryKey: ["customers", userId, "project-counts"] as const,
+    queryFn: () => browserApi.customers.projectCounts() as Promise<CustomerProjectCounts[]>,
   });
 }
 

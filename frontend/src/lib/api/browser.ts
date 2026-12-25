@@ -73,6 +73,7 @@ export const browserApi = {
   me: () => request<{ authenticated: boolean; user?: MeUser }>("/api/auth/me"),
   customers: {
     list: (query = "") => request<unknown>(`/api/customers${query}`),
+    projectCounts: () => request<unknown>(`/api/customers/project-counts`),
     get: (id: string) => request<unknown>(`/api/customers/${id}`),
     create: (input: unknown) =>
       request<unknown>("/api/customers", { method: "POST", body: JSON.stringify(input) }),

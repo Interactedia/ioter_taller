@@ -11,7 +11,7 @@ import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { PageHeader, Panel, Toolbar } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
-import { useCustomerList, useCreateCustomer, type Customer } from "./hooks";
+import { useCustomerList, useCustomerProjectCounts, useCreateCustomer, type Customer, type CustomerProjectCounts } from "./hooks";
 
 const createSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -44,6 +44,10 @@ export function CustomersView({ user }: { user: MeUser }) {
   const [query, setQuery] = useState("");
   const canWrite = roleHasPermission(user.role, "customers:write");
   const { data, isPending, isError, error } = useCustomerList(user.id, { q: query || undefined, limit: 50 });
+  const countsQuery = useCustomerProjectCounts(user.id);
+  const countsById = new Map<string, CustomerProjectCounts>(
+    ((countsQuery.data as CustomerProjectCounts[] | undefined) ?? []).map((c) => [c.customerId, c]),
+  );
 
   const customers = (data as { items?: Customer[] } | undefined)?.items ?? [];
 
@@ -89,25 +93,44 @@ export function CustomersView({ user }: { user: MeUser }) {
         <EmptyState message="Sin clientes todavía. Cree el primero para comenzar." testId="customers-empty" />
       )}
       {!isPending && !isError && customers.length > 0 && (
-        <Table head={["Nombre", "Correo", "Teléfono", "Estado"]}>
-          {customers.map((c) => (
-            <tr key={c.id} className="hover:bg-muted/60 transition-colors duration-150">
-              <td className="px-3 py-3">
-                <Link
-                  href={`/customers/${c.id}`}
-                  className="font-semibold underline decoration-border underline-offset-4 transition-colors duration-150 hover:decoration-accent"
-                  data-testid="customer-name-link"
-                >
-                  {c.name}
-                </Link>
-              </td>
-              <td className="text-muted-foreground px-3 py-3">{c.email ?? "—"}</td>
-              <td className="text-muted-foreground tnum px-3 py-3">{c.phone ?? "—"}</td>
-              <td className="px-3 py-3">
-                {c.archivedAt ? <Badge tone="muted">Archivado</Badge> : <Badge tone="success">Activo</Badge>}
-              </td>
-            </tr>
-          ))}
+        <Table head={["Nombre", "Correo", "Teléfono", "Estado", "Proyectos"]}>
+          {customers.map((c) => {
+            const counts = countsById.get(c.id);
+            return (
+              <tr key={c.id} className="hover:bg-muted/60 transition-colors duration-150">
+                <td className="px-3 py-3">
+                  <Link
+                    href={`/customers/${c.id}`}
+                    className="font-semibold underline decoration-border underline-offset-4 transition-colors duration-150 hover:decoration-accent"
+                    data-testid="customer-name-link"
+                  >
+                    {c.name}
+                  </Link>
+                </td>
+                <td className="text-muted-foreground px-3 py-3">{c.email ?? "—"}</td>
+                <td className="text-muted-foreground tnum px-3 py-3">{c.phone ?? "—"}</td>
+                <td className="px-3 py-3">
+                  {c.archivedAt ? <Badge tone="muted">Archivado</Badge> : <Badge tone="success">Activo</Badge>}
+                </td>
+                <td className="px-3 py-3" data-testid="customer-project-counts">
+                  {counts ? (
+                    <Link
+                      href={`/projects?customerId=${c.id}`}
+                      className="tnum text-accent hover:text-accent-strong inline-flex items-center gap-2 text-[13px] font-semibold"
+                      title={`Ver proyectos de ${c.name}`}
+                    >
+                      <span className="tnum">{counts.totalProjects}</span>
+                      <span className="text-muted-foreground font-normal">
+                        ({counts.activeProjects} activos · {counts.deliveredProjects} entregados/cerrados)
+                      </span>
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground tnum">0</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       )}
     </div>

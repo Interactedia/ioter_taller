@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppException } from '../common/errors';
 import { ListResponseDto } from '../common/pagination';
-import { CreateCustomerDto, CustomerDto, UpdateCustomerDto } from './dto/customer.dto';
+import { CreateCustomerDto, CustomerDto, CustomerProjectCountsDto, UpdateCustomerDto } from './dto/customer.dto';
 import { CustomerQueryDto } from './dto/customer-query.dto';
 
 const CUSTOMER_SELECT = {
@@ -47,6 +47,26 @@ export class CustomersService {
     ]);
 
     return { items, page, limit, total };
+  }
+
+  /** Conteos de proyectos por cliente, en una sola agregacion (sin N+1). */
+  async projectCounts(): Promise<CustomerProjectCountsDto[]> {
+    const rows = await this.prisma.$queryRaw<
+      { customer_id: string; total: bigint; active: bigint; delivered: bigint }[]
+    >`
+      SELECT customer_id::text,
+             COUNT(*)::bigint AS total,
+             COUNT(*) FILTER (WHERE status IN ('ACTIVE', 'ON_HOLD'))::bigint AS active,
+             COUNT(*) FILTER (WHERE status IN ('DELIVERED', 'CLOSED'))::bigint AS delivered
+      FROM projects
+      GROUP BY customer_id
+    `;
+    return rows.map((row) => ({
+      customerId: row.customer_id,
+      totalProjects: Number(row.total),
+      activeProjects: Number(row.active),
+      deliveredProjects: Number(row.delivered),
+    }));
   }
 
   async get(id: string): Promise<CustomerDto> {

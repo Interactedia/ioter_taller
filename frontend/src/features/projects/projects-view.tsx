@@ -66,12 +66,13 @@ function dateText(d: string | Record<string, never> | null): string {
   return formatDate(typeof d === "string" ? d : null);
 }
 
-export function ProjectsView({ user }: { user: MeUser }) {
+export function ProjectsView({ user, initialCustomerId }: { user: MeUser; initialCustomerId?: string }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [customerFilter, setCustomerFilter] = useState(initialCustomerId ?? "");
   const canCreate = roleHasPermission(user.role, "projects:create");
   const canSeeFinancial = roleHasPermission(user.role, "projects:financial");
-  const { data, isPending, isError, error } = useProjectList(user.id, { q: query || undefined, limit: 50 });
+  const { data, isPending, isError, error } = useProjectList(user.id, { q: query || undefined, customerId: customerFilter || undefined, limit: 50 });
   const list = data as { items?: Project[] } | undefined;
   const projects = list?.items ?? [];
 
@@ -106,6 +107,19 @@ export function ProjectsView({ user }: { user: MeUser }) {
           </Button>
         </form>
       </Toolbar>
+
+      {customerFilter && (
+        <div className="flex items-center gap-3 px-1" data-testid="projects-customer-filter">
+          <Badge tone="info">Filtrado por cliente</Badge>
+          <button
+            type="button"
+            onClick={() => setCustomerFilter("")}
+            className="text-accent hover:text-accent-strong text-[13px] font-semibold underline underline-offset-4"
+          >
+            Quitar filtro
+          </button>
+        </div>
+      )}
 
       {isPending && <Spinner />}
       {isError && <Alert severity="error">{errorText(error)}</Alert>}

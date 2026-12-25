@@ -14,7 +14,7 @@ import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags
 import { RequirePermissions } from '../common/decorators';
 import { Permission } from '../common/roles';
 import { DEFAULT_LIMIT, DEFAULT_PAGE, ListResponseDto, PaginationQueryDto } from '../common/pagination';
-import { CreateCustomerDto, CustomerDto, UpdateCustomerDto } from './dto/customer.dto';
+import { CreateCustomerDto, CustomerDto, CustomerProjectCountsDto, UpdateCustomerDto } from './dto/customer.dto';
 import { CustomerQueryDto } from './dto/customer-query.dto';
 import { CustomersService } from './customers.service';
 
@@ -30,6 +30,13 @@ export class CustomersController {
   @ApiOkResponse({ type: ListResponseDto })
   list(@Query() query: CustomerQueryDto): Promise<ListResponseDto<CustomerDto>> {
     return this.customers.list(query, query.page ?? DEFAULT_PAGE, query.limit ?? DEFAULT_LIMIT);
+  }
+
+  @Get('project-counts')
+  @ApiOperation({ summary: 'Conteos de proyectos por cliente: total historico, activos y entregados/cerrados.' })
+  @ApiOkResponse({ type: [CustomerProjectCountsDto] })
+  projectCounts(): Promise<CustomerProjectCountsDto[]> {
+    return this.customers.projectCounts();
   }
 
   @Get(':id')
