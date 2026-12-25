@@ -195,6 +195,26 @@ export class ProjectFinancialDto extends ProjectOperationalDto {
 
   @ApiProperty({ nullable: true, description: 'Estimacion de costo restante, string decimal.' })
   remainingCostEstimate: string | null;
+
+  @ApiProperty({
+    description: 'Costo directo actual (gastos vigentes neto+IVA no recuperable + costo laboral historico vigente).',
+    example: '35000.00',
+  })
+  directCost: string;
+
+  @ApiProperty({
+    description: 'Utilidad directa actual provisional sobre venta neta (venta neta - costo directo).',
+    example: '65000.00',
+  })
+  currentDirectMarginAmount: string;
+
+  @ApiProperty({
+    description: 'Margen directo actual provisional en porcentaje; null si la venta neta es cero.',
+    example: '65.00',
+    nullable: true,
+    type: String,
+  })
+  currentDirectMarginPct: string | null;
 }
 
 export class StatusEventDto {

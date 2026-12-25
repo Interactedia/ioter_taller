@@ -93,9 +93,18 @@ export class ProjectsService {
     project: ProjectFull,
     progress = 0,
     collected: Prisma.Decimal = new Prisma.Decimal(0),
+    directCost: Prisma.Decimal = new Prisma.Decimal(0),
   ): ProjectFinancialDto {
     const saleTotal = project.saleAmount.add(project.saleTax);
     const receivable = saleTotal.minus(collected);
+    const currentDirectMargin = project.saleAmount.minus(directCost);
+    const currentDirectMarginPct = project.saleAmount.isZero()
+      ? null
+      : currentDirectMargin
+          .dividedBy(project.saleAmount)
+          .times(100)
+          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+          .toFixed(2);
     return {
       ...this.toOperational(project, progress),
       saleAmount: project.saleAmount.toFixed(2),
@@ -106,7 +115,42 @@ export class ProjectsService {
       financialStatus: financialStatusOf(saleTotal, collected),
       budgetAmount: project.budgetAmount?.toFixed(2) ?? null,
       remainingCostEstimate: project.remainingCostEstimate?.toFixed(2) ?? null,
+      directCost: directCost.toFixed(2),
+      currentDirectMarginAmount: currentDirectMargin.toFixed(2),
+      currentDirectMarginPct,
     };
+  }
+
+  /**
+   * Costo directo actual de varios proyectos en una consulta agrupada (sin N+1).
+   * Mismas reglas que financialSummary (ADR-05/07): gastos vigentes (neto + IVA
+   * no recuperable; el recuperable no entra al costo) mas costo laboral historico
+   * vigente; excluye movimientos anulados.
+   */
+  async directCostByProjectIds(projectIds: string[]): Promise<Map<string, Prisma.Decimal>> {
+    const result = new Map<string, Prisma.Decimal>();
+    if (projectIds.length === 0) {
+      return result;
+    }
+    const rows = await this.prisma.$queryRaw<{ project_id: string; expense_cost: Prisma.Decimal; labor_cost: Prisma.Decimal }[]>`
+      SELECT x.project_id,
+             COALESCE(SUM(x.expense_cost), 0) AS expense_cost,
+             COALESCE(SUM(x.labor_cost), 0) AS labor_cost
+      FROM (
+        SELECT e.project_id, e.net_amount + e.non_recoverable_tax AS expense_cost, 0::numeric AS labor_cost
+        FROM expenses e
+        WHERE e.project_id = ANY(${projectIds}::uuid[]) AND e.voided_at IS NULL
+        UNION ALL
+        SELECT t.project_id, 0::numeric AS expense_cost, t.labor_cost AS labor_cost
+        FROM time_entries t
+        WHERE t.project_id = ANY(${projectIds}::uuid[]) AND t.voided_at IS NULL
+      ) x
+      GROUP BY x.project_id
+    `;
+    for (const row of rows) {
+      result.set(row.project_id, row.expense_cost.add(row.labor_cost));
+    }
+    return result;
   }
 
   /**
@@ -252,6 +296,11 @@ export class ProjectsService {
         ? await this.payments.collectedByProjectIds(pageIds.map((p) => p.id))
         : new Map<string, Prisma.Decimal>();
 
+    // Costo directo actual por proyecto de la pagina en una consulta agrupada (sin N+1).
+    const directCostById =
+      role === Role.ADMIN || role === Role.FINANCE
+        ? await this.directCostByProjectIds(pageIds.map((p) => p.id))
+        : new Map<string, Prisma.Decimal>();
     return {
       items: items.map((item) =>
         role === Role.ADMIN || role === Role.FINANCE
@@ -259,6 +308,7 @@ export class ProjectsService {
               item as ProjectFull,
               progressById.get(item.id) ?? 0,
               collectedById.get(item.id) ?? new Prisma.Decimal(0),
+              directCostById.get(item.id) ?? new Prisma.Decimal(0),
             )
           : this.toOperational(item as ProjectFull, progressById.get(item.id) ?? 0),
       ),

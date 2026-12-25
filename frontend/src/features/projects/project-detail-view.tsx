@@ -577,13 +577,16 @@ function EditFinancialDrawer({
   });
   const fields = {
     priceEditable: status === "DRAFT" || status === "ACTIVE",
-    estimateEditable: status === "ACTIVE" || status === "ON_HOLD",
+    // D-U07-01: la estimación de costo restante también es editable en DELIVERED.
+    estimateEditable: status === "ACTIVE" || status === "ON_HOLD" || status === "DELIVERED",
     note:
       status === "DRAFT" || status === "ACTIVE"
         ? "La venta y el IVA solo son editables mientras el proyecto está en borrador o activo."
-        : status === "ON_HOLD" || status === "DELIVERED"
+        : status === "ON_HOLD"
           ? "Solo puede editarse la estimación de costo restante; la venta queda congelada."
-          : "El proyecto está cerrado: no admite cambios financieros.",
+          : status === "DELIVERED"
+            ? "Proyecto entregado: solo puede actualizarse la estimación de costo restante."
+            : "El proyecto está cerrado: no admite cambios financieros.",
   };
 
   async function onSubmit(values: FinancialEditForm) {

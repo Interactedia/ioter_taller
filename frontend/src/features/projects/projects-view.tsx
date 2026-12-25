@@ -14,12 +14,14 @@ import type { MeUser } from "@/lib/auth/navigation";
 import { roleHasPermission } from "@/lib/auth/navigation";
 import { useProjectList, useCreateProject, isProjectFinancial, type Project } from "./hooks";
 import { useCustomerList } from "@/features/customers/hooks";
+import { add, sub, pctOf, vat16 } from "@/lib/money";
 
 const createSchema = z.object({
   customerId: z.string().uuid("Seleccione un cliente"),
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
   saleAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido (decimal no negativo)"),
   saleTax: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido (decimal no negativo)"),
+  budgetAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido (decimal no negativo)").optional().or(z.literal("")),
   dueDate: z.string(),
 });
 
@@ -111,10 +113,15 @@ export function ProjectsView({ user }: { user: MeUser }) {
         <EmptyState message="Sin proyectos todavía." testId="projects-empty" />
       )}
       {!isPending && !isError && projects.length > 0 && (
+        <>
+        <p className="text-muted-foreground px-1 pb-1 text-xs">
+          * Provisional en proyectos no cerrados: costo directo acumulado contra venta neta; la utilidad final solo se
+          determina al cierre.
+        </p>
         <Table
           head={
             canSeeFinancial
-              ? ["Folio", "Nombre", "Estado", "Entrega", "Avance", "Venta neta", "Total"]
+              ? ["Folio", "Nombre", "Estado", "Entrega", "Avance", "Venta neta", "Costo directo", "Utilidad actual *", "Margen actual *"]
               : ["Folio", "Nombre", "Estado", "Entrega", "Avance"]
           }
         >
@@ -137,19 +144,21 @@ export function ProjectsView({ user }: { user: MeUser }) {
               <td className="px-3 py-3">
                 <Meter value={p.progress} label={`${p.progress}%`} className="min-w-32" />
               </td>
-              {canSeeFinancial && (
+              {canSeeFinancial && isProjectFinancial(p) && (
                 <>
-                  <td className="tnum px-3 py-3">
-                    {isProjectFinancial(p) ? money(p.saleAmount) : "—"}
-                  </td>
-                  <td className="tnum px-3 py-3 font-medium">
-                    {isProjectFinancial(p) ? money(p.saleTotal) : "—"}
+                  <td className="tnum px-3 py-3">{money(p.saleAmount)}</td>
+                  <td className="tnum px-3 py-3">{money(p.directCost)}</td>
+                  <td className="tnum px-3 py-3 font-medium">{money(p.currentDirectMarginAmount)}</td>
+                  <td className="tnum text-muted-foreground px-3 py-3">
+                    {p.currentDirectMarginPct === null ? "—" : `${p.currentDirectMarginPct}%`}
                   </td>
                 </>
               )}
+              {canSeeFinancial && !isProjectFinancial(p) && <td className="px-3 py-3" colSpan={4} />}
             </tr>
           ))}
         </Table>
+        </>
       )}
     </div>
   );
@@ -174,11 +183,22 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
-    defaultValues: { customerId: "", name: "", saleAmount: "", saleTax: "", dueDate: "" },
+    defaultValues: { customerId: "", name: "", saleAmount: "", saleTax: "", budgetAmount: "", dueDate: "" },
   });
+
+  // IVA 16% como asistencia de captura; ajustable manualmente. Vista previa presupuestada.
+  const sale = watch("saleAmount") ?? "";
+  const tax = watch("saleTax") ?? "";
+  const budget = watch("budgetAmount") ?? "";
+  const vatPreview = vat16(sale);
+  const previewTotal = add(sale, tax);
+  const previewUtil = sub(sale, budget);
+  const previewMargin = pctOf(previewUtil ?? "", sale);
 
   const customers = (customersQuery.data as { items?: { id: string; name: string }[] } | undefined)?.items ?? [];
 
@@ -188,6 +208,7 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
       name: values.name,
       saleAmount: values.saleAmount,
       saleTax: values.saleTax,
+      ...(values.budgetAmount ? { budgetAmount: values.budgetAmount } : {}),
       dueDate: values.dueDate || undefined,
     });
     onClose();
@@ -224,11 +245,59 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Venta neta (MXN) *" error={errors.saleAmount?.message} hint="Decimal, sin IVA. Ej: 15000.00">
-          <Input inputMode="decimal" data-testid="project-sale-amount" {...register("saleAmount")} />
+          <Input
+            inputMode="decimal"
+            data-testid="project-sale-amount"
+            {...register("saleAmount", {
+              onChange: (e) => {
+                const v = vat16(e.target.value);
+                if (v !== null) setValue("saleTax", v, { shouldValidate: true, shouldDirty: true });
+              },
+            })}
+          />
         </Field>
-        <Field label="IVA de venta (MXN) *" error={errors.saleTax?.message} hint="Decimal. Ej: 2400.00">
-          <Input inputMode="decimal" data-testid="project-sale-tax" {...register("saleTax")} />
+        <Field label="Costo presupuestado (MXN)" error={undefined} hint="Opcional; vacío = desconocido">
+          <Input inputMode="decimal" data-testid="project-budget" {...register("budgetAmount")} />
         </Field>
+        <Field label="IVA de venta (MXN) *" error={errors.saleTax?.message} hint="Automático 16% al capturar la venta neta; ajustable manualmente.">
+          <div className="flex gap-2">
+            <Input inputMode="decimal" data-testid="project-sale-tax" className="flex-1" {...register("saleTax")} />
+            <Button
+              type="button"
+              variant="outline"
+              title="Calcular IVA 16% sobre la venta neta"
+              onClick={() => {
+                if (vatPreview !== null) setValue("saleTax", vatPreview, { shouldValidate: true, shouldDirty: true });
+              }}
+              data-testid="project-vat-16"
+            >
+              16%
+            </Button>
+          </div>
+        </Field>
+      </div>
+      <div className="bg-muted/40 border-border rounded-md border px-3 py-3" data-testid="create-preview">
+        <p className="text-muted-foreground text-[12px] font-semibold">Vista previa presupuestada</p>
+        <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
+          <div>
+            <dt className="text-muted-foreground text-xs">Total con impuestos</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="create-preview-total">
+              {previewTotal === null ? "Desconocido" : `$${previewTotal}`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">Utilidad presupuestada</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="create-preview-util">
+              {previewUtil === null || previewUtil === "" ? "Desconocido" : `$${previewUtil}`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">Margen presupuestado</dt>
+            <dd className="tnum text-[15px] font-semibold" data-testid="create-preview-margin">
+              {previewMargin === null ? "Desconocido" : `${previewMargin}%`}
+            </dd>
+          </div>
+        </dl>
       </div>
       <Field label="Fecha de entrega" error={errors.dueDate?.message}>
         <Input type="date" data-testid="project-due-date" {...register("dueDate")} />

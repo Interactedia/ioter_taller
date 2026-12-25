@@ -1342,6 +1342,21 @@ export interface components {
             budgetAmount: Record<string, never> | null;
             /** @description Estimacion de costo restante, string decimal. */
             remainingCostEstimate: Record<string, never> | null;
+            /**
+             * @description Costo directo actual (gastos vigentes neto+IVA no recuperable + costo laboral historico vigente).
+             * @example 35000.00
+             */
+            directCost: string;
+            /**
+             * @description Utilidad directa actual provisional sobre venta neta (venta neta - costo directo).
+             * @example 65000.00
+             */
+            currentDirectMarginAmount: string;
+            /**
+             * @description Margen directo actual provisional en porcentaje; null si la venta neta es cero.
+             * @example 65.00
+             */
+            currentDirectMarginPct: string | null;
         };
         UpdateProjectOperationalDto: {
             name?: string;
