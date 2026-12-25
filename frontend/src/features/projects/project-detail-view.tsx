@@ -441,6 +441,7 @@ function SummaryItem({
 
 function EditProjectForm({ id, initial }: { id: string; initial: { name: string; dueDate: string } }) {
   const update = useUpdateProject();
+  const [open, setOpen] = useState(false);
   const {
     register,
     handleSubmit,
@@ -449,26 +450,32 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
 
   async function onSubmit(values: EditForm) {
     await update.mutateAsync({ id, input: { name: values.name, dueDate: values.dueDate || undefined } });
+    setOpen(false);
   }
 
   return (
-    <FormDrawer
-      open
-      title="Editar proyecto"
-      description="Nombre y fecha de entrega."
-      onClose={() => undefined}
-      onSubmit={handleSubmit(onSubmit)}
-      busy={isSubmitting || update.isPending}
-      submitLabel="Guardar cambios"
-      error={update.isError ? errorText(update.error) : null}
-    >
-      <Field label="Nombre" error={errors.name?.message}>
-        <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
-      </Field>
-      <Field label="Fecha de entrega" error={errors.dueDate?.message}>
-        <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
-      </Field>
-    </FormDrawer>
+    <>
+      <Button onClick={() => setOpen(true)} data-testid="project-edit-open">
+        Editar proyecto
+      </Button>
+      <FormDrawer
+        open={open}
+        title="Editar proyecto"
+        description="Nombre y fecha de entrega."
+        onClose={() => setOpen(false)}
+        onSubmit={handleSubmit(onSubmit)}
+        busy={isSubmitting || update.isPending}
+        submitLabel="Guardar cambios"
+        error={update.isError ? errorText(update.error) : null}
+      >
+        <Field label="Nombre" error={errors.name?.message}>
+          <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
+        </Field>
+        <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+          <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
+        </Field>
+      </FormDrawer>
+    </>
   );
 }
 

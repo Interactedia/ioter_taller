@@ -94,8 +94,6 @@ export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
 
       {canWrite ? (
         <EditCustomerForm
-          open
-          onClose={() => undefined}
           id={customer.id}
           initial={{
             name: customer.name,
@@ -112,17 +110,14 @@ export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
 }
 
 function EditCustomerForm({
-  open,
-  onClose,
   id,
   initial,
 }: {
-  open: boolean;
-  onClose: () => void;
   id: string;
   initial: { name: string; email: string; phone: string; address: string };
 }) {
   const update = useUpdateCustomer();
+  const [open, setOpen] = useState(false);
   const {
     register,
     handleSubmit,
@@ -139,33 +134,39 @@ function EditCustomerForm({
         address: values.address || undefined,
       },
     });
+    setOpen(false);
   }
 
   return (
-    <FormDrawer
-      open={open}
-      title="Editar cliente"
-      description="Los cambios aplican de inmediato."
-      onClose={onClose}
-      onSubmit={handleSubmit(onSubmit)}
-      busy={isSubmitting || update.isPending}
-      submitLabel="Guardar cambios"
-      error={update.isError ? errorText(update.error) : null}
-    >
-      <Field label="Nombre" error={errors.name?.message}>
-        <Input data-testid="customer-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Correo" error={errors.email?.message}>
-          <Input type="email" data-testid="customer-edit-email" {...register("email")} />
+    <>
+      <Button onClick={() => setOpen(true)} data-testid="customer-edit-open">
+        Editar cliente
+      </Button>
+      <FormDrawer
+        open={open}
+        title="Editar cliente"
+        description="Los cambios aplican de inmediato."
+        onClose={() => setOpen(false)}
+        onSubmit={handleSubmit(onSubmit)}
+        busy={isSubmitting || update.isPending}
+        submitLabel="Guardar cambios"
+        error={update.isError ? errorText(update.error) : null}
+      >
+        <Field label="Nombre" error={errors.name?.message}>
+          <Input data-testid="customer-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
         </Field>
-        <Field label="Teléfono" error={errors.phone?.message}>
-          <Input data-testid="customer-edit-phone" {...register("phone")} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Correo" error={errors.email?.message}>
+            <Input type="email" data-testid="customer-edit-email" {...register("email")} />
+          </Field>
+          <Field label="Teléfono" error={errors.phone?.message}>
+            <Input data-testid="customer-edit-phone" {...register("phone")} />
+          </Field>
+        </div>
+        <Field label="Dirección" error={errors.address?.message}>
+          <Input data-testid="customer-edit-address" {...register("address")} />
         </Field>
-      </div>
-      <Field label="Dirección" error={errors.address?.message}>
-        <Input data-testid="customer-edit-address" {...register("address")} />
-      </Field>
-    </FormDrawer>
+      </FormDrawer>
+    </>
   );
 }
