@@ -10,6 +10,11 @@
 
 const TZ = "America/Merida";
 
+/** Fecha de negocio de hoy en America/Merida como YYYY-MM-DD. Nunca usar toISOString() (día UTC). */
+export function meridaToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+}
+
 const fmtDate = new Intl.DateTimeFormat("es-MX", {
   timeZone: TZ,
   year: "numeric",

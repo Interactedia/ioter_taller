@@ -20,6 +20,7 @@ import {
 } from "./hooks";
 import { ApiErrorNotice } from "@/components/ui/error-notice";
 import { fieldError } from "@/lib/api/errors";
+import { meridaToday } from "@/lib/dates";
 
 const editSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200, "Máximo 200 caracteres"),
@@ -214,7 +215,7 @@ function NewRateForm({ workerId }: { workerId: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = meridaToday();
   const {
     register,
     handleSubmit,

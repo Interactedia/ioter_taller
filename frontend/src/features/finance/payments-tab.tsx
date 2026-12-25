@@ -8,7 +8,7 @@ import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/u
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { formatDate } from "@/lib/dates";
+import { formatDate, meridaToday } from "@/lib/dates";
 import { useCreatePayment, usePayments, useVoidPayment, type Payment } from "./hooks";
 import { ApiErrorNotice } from "@/components/ui/error-notice";
 import { fieldError } from "@/lib/api/errors";
@@ -154,7 +154,7 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = meridaToday();
   const {
     register,
     handleSubmit,

@@ -8,7 +8,7 @@ import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/u
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { formatDate } from "@/lib/dates";
+import { formatDate, meridaToday } from "@/lib/dates";
 import {
   useCreateExpense,
   useExpenses,
@@ -45,10 +45,10 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
   const markPaid = useMarkExpensePaid(projectId);
   const [dialog, setDialog] = useState<{ expense: Expense; kind: "void" | "paid" } | null>(null);
   const [reason, setReason] = useState("");
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [paidOn, setPaidOn] = useState(meridaToday());
   const [actionError, setActionError] = useState<unknown>(null);
   const [note, setNote] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = meridaToday();
 
   if (expenses.isPending) return <Spinner label="Cargando gastos…" />;
   if (expenses.isError) return <ApiErrorNotice error={expenses.error} />;
@@ -203,7 +203,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = meridaToday();
   const {
     register,
     handleSubmit,

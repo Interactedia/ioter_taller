@@ -10,6 +10,7 @@ import { Stat, Panel } from "@/components/ui/ds";
 import { useProjectTimeEntries, useCreateTimeEntry, useVoidTimeEntry, useWorkerList, type TimeEntry } from "@/features/workers/hooks";
 import { ApiErrorNotice } from "@/components/ui/error-notice";
 import { fieldError } from "@/lib/api/errors";
+import { meridaToday } from "@/lib/dates";
 
 
 function minutesText(minutes: number): string {
@@ -201,7 +202,7 @@ function CreateTimeEntryForm({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = meridaToday();
   const {
     register,
     handleSubmit,
