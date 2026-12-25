@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { UserPlus } from "lucide-react";
 import { Button, Field, Input, Alert } from "@/components/ui/primitives";
+import { FormDrawer } from "@/components/ui/form-drawer";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { PageHeader, Panel, Toolbar } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
@@ -115,18 +116,18 @@ export function CustomersView({ user }: { user: MeUser }) {
 
 function NewCustomerButton() {
   const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
+  return (
+    <>
       <Button onClick={() => setOpen(true)} data-testid="customers-new-button">
         <UserPlus size={16} aria-hidden />
         Nuevo cliente
       </Button>
-    );
-  }
-  return <NewCustomerForm onDone={() => setOpen(false)} />;
+      <NewCustomerForm open={open} onClose={() => setOpen(false)} />
+    </>
+  );
 }
 
-function NewCustomerForm({ onDone }: { onDone: () => void }) {
+function NewCustomerForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateCustomer();
   const {
     register,
@@ -144,47 +145,34 @@ function NewCustomerForm({ onDone }: { onDone: () => void }) {
       phone: values.phone || undefined,
       address: values.address || undefined,
     });
-    onDone();
+    onClose();
   }
 
   return (
-    <Panel
-      className="max-w-2xl"
+    <FormDrawer
+      open={open}
       title="Nuevo cliente"
       description="Solo nombre, correo, teléfono y dirección."
-      bodyClassName="space-y-4"
+      onClose={onClose}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={isSubmitting || create.isPending}
+      submitLabel="Crear cliente"
+      error={create.isError ? errorText(create.error) : null}
     >
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="customer-create-form" noValidate>
-        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
-        <div className="space-y-4">
-          <Field label="Nombre *" error={errors.name?.message}>
-            <Input
-              data-testid="customer-name-input"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Correo" error={errors.email?.message}>
-              <Input type="email" data-testid="customer-email-input" {...register("email")} />
-            </Field>
-            <Field label="Teléfono" error={errors.phone?.message}>
-              <Input data-testid="customer-phone-input" {...register("phone")} />
-            </Field>
-          </div>
-          <Field label="Dirección" error={errors.address?.message}>
-            <Input data-testid="customer-address-input" {...register("address")} />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={isSubmitting || create.isPending} data-testid="customer-create-submit">
-              Crear cliente
-            </Button>
-            <Button type="button" variant="ghost" onClick={onDone}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      </form>
-    </Panel>
+      <Field label="Nombre *" error={errors.name?.message}>
+        <Input data-testid="customer-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Correo" error={errors.email?.message}>
+          <Input type="email" data-testid="customer-email-input" {...register("email")} />
+        </Field>
+        <Field label="Teléfono" error={errors.phone?.message}>
+          <Input data-testid="customer-phone-input" {...register("phone")} />
+        </Field>
+      </div>
+      <Field label="Dirección" error={errors.address?.message}>
+        <Input data-testid="customer-address-input" {...register("address")} />
+      </Field>
+    </FormDrawer>
   );
 }

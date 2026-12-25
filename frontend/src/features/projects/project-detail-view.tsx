@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { FormDrawer } from "@/components/ui/form-drawer";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { ArrowLeft } from "lucide-react";
 import { Button, Field, Input, Alert, SuccessNote } from "@/components/ui/primitives";
 import { Badge, Spinner } from "@/components/ui/table";
@@ -91,7 +93,7 @@ const CRITICAL: Partial<Record<ProjectStatus, true>> = {
 };
 
 function dateText(d: string | Record<string, never> | null): string {
-  return typeof d === "string" ? d : "—";
+  return formatDate(typeof d === "string" ? d : null);
 }
 
 function moneyText(v: string | Record<string, never> | null): string {
@@ -236,7 +238,7 @@ export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
         <div className="space-y-4">
           <FinancialSummarySection id={id} project={project} enabled={canEditFinancial} />
           {canEditOperational && (
-            <EditProjectForm id={project.id} initial={{ name: project.name, dueDate: dateText(project.dueDate) }} />
+            <EditProjectForm id={project.id} initial={{ name: project.name, dueDate: project.dueDate == null ? "" : String(project.dueDate).slice(0, 10) }} />
           )}
           {canEditFinancial && financial && (
             <EditFinancialForm id={project.id} status={project.status} financial={project} />
@@ -439,7 +441,6 @@ function SummaryItem({
 
 function EditProjectForm({ id, initial }: { id: string; initial: { name: string; dueDate: string } }) {
   const update = useUpdateProject();
-  const [saved, setSaved] = useState(false);
   const {
     register,
     handleSubmit,
@@ -447,40 +448,27 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
   } = useForm<EditForm>({ resolver: zodResolver(editSchema), defaultValues: initial });
 
   async function onSubmit(values: EditForm) {
-    setSaved(false);
     await update.mutateAsync({ id, input: { name: values.name, dueDate: values.dueDate || undefined } });
-    setSaved(true);
   }
 
   return (
-    <Panel
-      className="max-w-2xl"
+    <FormDrawer
+      open
       title="Editar proyecto"
       description="Nombre y fecha de entrega."
-      bodyClassName="space-y-4"
+      onClose={() => undefined}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={isSubmitting || update.isPending}
+      submitLabel="Guardar cambios"
+      error={update.isError ? errorText(update.error) : null}
     >
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="project-edit-form" noValidate>
-        {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
-        {saved && (
-          <SuccessNote data-testid="project-edit-saved">Cambios guardados.</SuccessNote>
-        )}
-        <div className="space-y-4">
-          <Field label="Nombre" error={errors.name?.message}>
-            <Input
-              data-testid="project-edit-name"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-          </Field>
-          <Field label="Fecha de entrega" error={errors.dueDate?.message}>
-            <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
-          </Field>
-          <Button type="submit" busy={isSubmitting || update.isPending} data-testid="project-edit-submit">
-            Guardar cambios
-          </Button>
-        </div>
-      </form>
-    </Panel>
+      <Field label="Nombre" error={errors.name?.message}>
+        <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
+      </Field>
+      <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+        <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
+      </Field>
+    </FormDrawer>
   );
 }
 
@@ -723,7 +711,7 @@ function HistorySection({ id, enabled }: { id: string; enabled: boolean }) {
                   ? `${STATUS_LABELS[ev.fromStatus]} → ${STATUS_LABELS[ev.toStatus]}`
                   : `Creación (${STATUS_LABELS[ev.toStatus]})`}
               </p>
-              <p className="text-muted-foreground tnum mt-0.5 text-xs">{dateText(ev.createdAt)}</p>
+              <p className="text-muted-foreground tnum mt-0.5 text-xs">{formatDateTime(ev.createdAt)}</p>
               {ev.reason && <p className="text-muted-foreground mt-1 text-sm">Motivo: {ev.reason}</p>}
             </div>
           </li>

@@ -159,6 +159,7 @@ Todos en `frontend/src/components/ui/` salvo `brand.tsx` (`layout/`).
 | `Badge` | `table.tsx` | Estado con texto. Tonos: `neutral`, `muted`, `info`, `success`, `warning`, `danger`. |
 | `Table` | `table.tsx` | Tabla con cabecera `muted/70`, `divide-y`, `min-w-[560px]`. |
 | `EmptyState`, `Spinner` | `table.tsx` | Estados vacío y de carga con `role="status"`. |
+| `FormDrawer` | `form-drawer.tsx` | Panel lateral para crear/editar sin desplazar la pantalla: lateral derecho en escritorio (≥ md), pantalla completa en móvil; overlay, encabezado y pie fijos con Guardar/Cancelar, trampa de foco, cierre con Esc, aviso de cambios sin guardar y estado de error. Obligatorio para todo formulario de creación/edición futuro. |
 | `BrandMark`, `BrandLockup` | `layout/brand.tsx` | Signo y lockup de marca. |
 
 Tintes literales de insignia (únicos hex fuera de tokens): `info` `#EEF2FF`/`#DBE3FD`,
@@ -192,7 +193,20 @@ Tintes literales de insignia (únicos hex fuera de tokens): `info` `#EEF2FF`/`#D
 9. Nada de cálculo de saldo, margen o avance en la UI: el backend es la autoridad (ADR-13 §5, FRONT-14).
 10. Permisos: la UI esconde lo no autorizado, pero la autorización real vive en el backend (ADR-03).
 
-## 6. Qué no hacer
+## 6. Fechas (patrón obligatorio)
+
+Utilidades compartidas en `frontend/src/lib/dates.ts`, zona **America/Merida**:
+
+- `formatDate(iso)` → `DD/MM/AAAA`. Para timestamps, usar `formatDateTime(iso)` → `DD/MM/AAAA HH:mm`.
+- **Nunca** convertir a `Date` local del navegador ni usar `toISOString().slice()` para presentar:
+  la parte textual `YYYY-MM-DD` se formatea directamente; los timestamps con `Intl` en zona fija.
+  Esto evita desplazamientos de un día en clientes fuera de Merida.
+- El backend conserva su formato ISO original; estas funciones solo presentan.
+- Inputs `type="date"` reciben **siempre** el ISO crudo (`YYYY-MM-DD`), nunca la fecha ya
+  formateada para presentación: un valor `DD/MM/AAAA` no es válido para el input y el campo
+  aparece vacío (causa raíz del bug de fecha en edición de proyecto, corregido en UX01).
+
+## 7. Qué no hacer
 
 - No introducir dark mode, PWA offline, animaciones complejas ni gráficas decorativas.
 - No usar `emoji` como icono; no usar `aria-hidden` en el único elemento que porta el significado.

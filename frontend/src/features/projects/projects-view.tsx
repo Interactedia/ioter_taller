@@ -6,6 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FolderPlus } from "lucide-react";
 import { Button, Field, Input, Select, Alert } from "@/components/ui/primitives";
+import { FormDrawer } from "@/components/ui/form-drawer";
+import { formatDate } from "@/lib/dates";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Meter, PageHeader, Panel, Toolbar } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
@@ -59,7 +61,7 @@ function money(n: string): string {
 }
 
 function dateText(d: string | Record<string, never> | null): string {
-  return typeof d === "string" ? d : "—";
+  return formatDate(typeof d === "string" ? d : null);
 }
 
 export function ProjectsView({ user }: { user: MeUser }) {
@@ -150,18 +152,18 @@ export function ProjectsView({ user }: { user: MeUser }) {
 
 function NewProjectButton() {
   const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
+  return (
+    <>
       <Button onClick={() => setOpen(true)} data-testid="projects-new-button">
         <FolderPlus size={16} aria-hidden />
         Nuevo proyecto
       </Button>
-    );
-  }
-  return <NewProjectForm onDone={() => setOpen(false)} />;
+      <NewProjectForm open={open} onClose={() => setOpen(false)} />
+    </>
+  );
 }
 
-function NewProjectForm({ onDone }: { onDone: () => void }) {
+function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateProject();
   const customersQuery = useCustomerList("", { limit: 100, active: true });
   const {
@@ -183,62 +185,49 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
       saleTax: values.saleTax,
       dueDate: values.dueDate || undefined,
     });
-    onDone();
+    onClose();
   }
 
   return (
-    <Panel
-      className="max-w-2xl"
+    <FormDrawer
+      open={open}
       title="Nuevo proyecto"
-      description="El folio commercial se asigna al crear el proyecto."
-      bodyClassName="space-y-4"
+      description="El folio comercial se asigna al crear el proyecto."
+      onClose={onClose}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={isSubmitting || create.isPending}
+      submitLabel="Crear proyecto"
+      error={create.isError ? errorText(create.error) : null}
     >
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="project-create-form" noValidate>
-        {create.isError && <Alert severity="error">{errorText(create.error)}</Alert>}
-        {customersQuery.isPending && <Spinner label="Cargando clientes…" />}
-        <div className="space-y-4">
-          <Field label="Cliente *" error={errors.customerId?.message}>
-            <Select
-              data-testid="project-customer-select"
-              aria-invalid={errors.customerId ? true : undefined}
-              {...register("customerId")}
-            >
-              <option value="">Seleccione…</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Nombre del proyecto *" error={errors.name?.message}>
-            <Input
-              data-testid="project-name-input"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Venta neta (MXN) *" error={errors.saleAmount?.message} hint="Decimal, sin IVA. Ej: 15000.00">
-              <Input inputMode="decimal" data-testid="project-sale-amount" {...register("saleAmount")} />
-            </Field>
-            <Field label="IVA de venta (MXN) *" error={errors.saleTax?.message} hint="Decimal. Ej: 2400.00">
-              <Input inputMode="decimal" data-testid="project-sale-tax" {...register("saleTax")} />
-            </Field>
-          </div>
-          <Field label="Fecha de entrega" error={errors.dueDate?.message}>
-            <Input type="date" data-testid="project-due-date" {...register("dueDate")} />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={isSubmitting || create.isPending} data-testid="project-create-submit">
-              Crear proyecto
-            </Button>
-            <Button type="button" variant="ghost" onClick={onDone}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      </form>
-    </Panel>
+      {customersQuery.isPending && <Spinner label="Cargando clientes…" />}
+      <Field label="Cliente *" error={errors.customerId?.message}>
+        <Select
+          data-testid="project-customer-select"
+          aria-invalid={errors.customerId ? true : undefined}
+          {...register("customerId")}
+        >
+          <option value="">Seleccione…</option>
+          {customers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Nombre del proyecto *" error={errors.name?.message}>
+        <Input data-testid="project-name-input" aria-invalid={errors.name ? true : undefined} {...register("name")} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Venta neta (MXN) *" error={errors.saleAmount?.message} hint="Decimal, sin IVA. Ej: 15000.00">
+          <Input inputMode="decimal" data-testid="project-sale-amount" {...register("saleAmount")} />
+        </Field>
+        <Field label="IVA de venta (MXN) *" error={errors.saleTax?.message} hint="Decimal. Ej: 2400.00">
+          <Input inputMode="decimal" data-testid="project-sale-tax" {...register("saleTax")} />
+        </Field>
+      </div>
+      <Field label="Fecha de entrega" error={errors.dueDate?.message}>
+        <Input type="date" data-testid="project-due-date" {...register("dueDate")} />
+      </Field>
+    </FormDrawer>
   );
 }

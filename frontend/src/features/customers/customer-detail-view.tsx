@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button, Field, Input, Alert, SuccessNote } from "@/components/ui/primitives";
+import { FormDrawer } from "@/components/ui/form-drawer";
 import { Badge, Spinner } from "@/components/ui/table";
 import { PageHeader, Panel } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
@@ -93,6 +94,8 @@ export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
 
       {canWrite ? (
         <EditCustomerForm
+          open
+          onClose={() => undefined}
           id={customer.id}
           initial={{
             name: customer.name,
@@ -108,9 +111,18 @@ export function CustomerDetailView({ user, id }: { user: MeUser; id: string }) {
   );
 }
 
-function EditCustomerForm({ id, initial }: { id: string; initial: { name: string; email: string; phone: string; address: string } }) {
+function EditCustomerForm({
+  open,
+  onClose,
+  id,
+  initial,
+}: {
+  open: boolean;
+  onClose: () => void;
+  id: string;
+  initial: { name: string; email: string; phone: string; address: string };
+}) {
   const update = useUpdateCustomer();
-  const [saved, setSaved] = useState(false);
   const {
     register,
     handleSubmit,
@@ -118,7 +130,6 @@ function EditCustomerForm({ id, initial }: { id: string; initial: { name: string
   } = useForm<EditForm>({ resolver: zodResolver(editSchema), defaultValues: initial });
 
   async function onSubmit(values: EditForm) {
-    setSaved(false);
     await update.mutateAsync({
       id,
       input: {
@@ -128,45 +139,33 @@ function EditCustomerForm({ id, initial }: { id: string; initial: { name: string
         address: values.address || undefined,
       },
     });
-    setSaved(true);
   }
 
   return (
-    <Panel
-      className="max-w-2xl"
+    <FormDrawer
+      open={open}
       title="Editar cliente"
       description="Los cambios aplican de inmediato."
-      bodyClassName="space-y-4"
+      onClose={onClose}
+      onSubmit={handleSubmit(onSubmit)}
+      busy={isSubmitting || update.isPending}
+      submitLabel="Guardar cambios"
+      error={update.isError ? errorText(update.error) : null}
     >
-      <form onSubmit={handleSubmit(onSubmit)} data-testid="customer-edit-form" noValidate>
-        {update.isError && <Alert severity="error">{errorText(update.error)}</Alert>}
-        {saved && (
-          <SuccessNote data-testid="customer-edit-saved">Cambios guardados.</SuccessNote>
-        )}
-        <div className="space-y-4">
-          <Field label="Nombre" error={errors.name?.message}>
-            <Input
-              data-testid="customer-edit-name"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Correo" error={errors.email?.message}>
-              <Input type="email" data-testid="customer-edit-email" {...register("email")} />
-            </Field>
-            <Field label="Teléfono" error={errors.phone?.message}>
-              <Input data-testid="customer-edit-phone" {...register("phone")} />
-            </Field>
-          </div>
-          <Field label="Dirección" error={errors.address?.message}>
-            <Input data-testid="customer-edit-address" {...register("address")} />
-          </Field>
-          <Button type="submit" busy={isSubmitting || update.isPending} data-testid="customer-edit-submit">
-            Guardar cambios
-          </Button>
-        </div>
-      </form>
-    </Panel>
+      <Field label="Nombre" error={errors.name?.message}>
+        <Input data-testid="customer-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Correo" error={errors.email?.message}>
+          <Input type="email" data-testid="customer-edit-email" {...register("email")} />
+        </Field>
+        <Field label="Teléfono" error={errors.phone?.message}>
+          <Input data-testid="customer-edit-phone" {...register("phone")} />
+        </Field>
+      </div>
+      <Field label="Dirección" error={errors.address?.message}>
+        <Input data-testid="customer-edit-address" {...register("address")} />
+      </Field>
+    </FormDrawer>
   );
 }
