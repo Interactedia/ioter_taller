@@ -157,7 +157,12 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
             </Field>
           ) : (
             <Field label="Fecha de pago" hint="No futura ni anterior al gasto">
-              <Input type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} data-testid="expense-paidon-input" />
+              <DateInput
+                data-testid="expense-paidon-input"
+                value={paidOn}
+                max={today}
+                onChange={(iso) => setPaidOn(iso)}
+              />
             </Field>
           )}
           <div className="flex flex-wrap gap-2">

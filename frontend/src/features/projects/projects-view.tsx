@@ -7,6 +7,7 @@ import { z } from "zod";
 import { FolderPlus } from "lucide-react";
 import { Button, Field, Input, Select, Alert } from "@/components/ui/primitives";
 import { FormDrawer } from "@/components/ui/form-drawer";
+import { DateInput } from "@/components/ui/date-input";
 import { formatDate } from "@/lib/dates";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Meter, PageHeader, Panel, Toolbar } from "@/components/ui/ds";
@@ -199,6 +200,7 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
   const sale = watch("saleAmount") ?? "";
   const tax = watch("saleTax") ?? "";
   const budget = watch("budgetAmount") ?? "";
+  const dueDate = watch("dueDate");
   const vatPreview = vat16(sale);
   const previewTotal = add(sale, tax);
   const previewUtil = sub(sale, budget);
@@ -303,8 +305,13 @@ function NewProjectForm({ open, onClose }: { open: boolean; onClose: () => void 
           </div>
         </dl>
       </div>
-      <Field label="Fecha de entrega" error={fieldError(create.error, "dueDate") ?? errors.dueDate?.message}>
-        <Input type="date" data-testid="project-due-date" {...register("dueDate")} />
+      <Field label="Fecha de entrega" error={fieldError(create.error, "dueDate") ?? errors.dueDate?.message} hint="Opcional">
+        <DateInput
+          data-testid="project-due-date"
+          value={dueDate || ""}
+          invalid={Boolean(errors.dueDate) || fieldError(create.error, "dueDate") != null}
+          onChange={(iso) => setValue("dueDate", iso, { shouldValidate: true })}
+        />
       </Field>
     </FormDrawer>
   );

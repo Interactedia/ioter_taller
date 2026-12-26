@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Ban, CircleCheck, Plus } from "lucide-react";
 import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/ui/primitives";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { useProjectTimeEntries, useCreateTimeEntry, useVoidTimeEntry, useWorkerList, type TimeEntry } from "@/features/workers/hooks";
@@ -208,11 +209,14 @@ function CreateTimeEntryForm({
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
     defaultValues: { workerId: "", workedOn: today, hours: "", minutes: "0", itemId: "", stageId: "", notes: "" },
   });
+
+  const workedOn = watch("workedOn");
 
   const selectedItemId = watch("itemId");
 
@@ -274,7 +278,13 @@ function CreateTimeEntryForm({
             </Select>
           </Field>
           <Field label="Fecha trabajada" error={fieldError(create.error, "workedOn") ?? errors.workedOn?.message}>
-            <Input data-testid="time-entry-workedon" type="date" max={today} {...register("workedOn")} />
+            <DateInput
+              data-testid="time-entry-workedon"
+              value={workedOn || ""}
+              max={today}
+              invalid={Boolean(errors.workedOn) || fieldError(create.error, "workedOn") != null}
+              onChange={(iso) => setValue("workedOn", iso, { shouldValidate: true })}
+            />
           </Field>
           <Field label="Horas" error={fieldError(create.error, "hours") ?? errors.hours?.message} hint="0–23">
             <Input data-testid="time-entry-hours" inputMode="numeric" {...register("hours")} />

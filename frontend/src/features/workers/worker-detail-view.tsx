@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowLeft } from "lucide-react";
 import { Button, Field, Input, Alert, SuccessNote } from "@/components/ui/primitives";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { PageHeader, Panel } from "@/components/ui/ds";
 import type { MeUser } from "@/lib/auth/navigation";
@@ -220,11 +221,14 @@ function NewRateForm({ workerId }: { workerId: string }) {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RateForm>({
     resolver: zodResolver(rateSchema),
     defaultValues: { hourlyRate: "", effectiveFrom: today },
   });
+  const effectiveFrom = watch("effectiveFrom");
 
   async function onSubmit(values: RateForm) {
     setError(null);
@@ -258,7 +262,12 @@ function NewRateForm({ workerId }: { workerId: string }) {
           <Input data-testid="worker-rate-input" inputMode="decimal" {...register("hourlyRate")} />
         </Field>
         <Field label="Vigencia desde" error={fieldError(error, "effectiveFrom") ?? errors.effectiveFrom?.message}>
-          <Input data-testid="worker-rate-effective" type="date" {...register("effectiveFrom")} />
+          <DateInput
+            data-testid="worker-rate-effective"
+            value={effectiveFrom || ""}
+            invalid={Boolean(errors.effectiveFrom) || fieldError(error, "effectiveFrom") != null}
+            onChange={(iso) => setValue("effectiveFrom", iso, { shouldValidate: true })}
+          />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">

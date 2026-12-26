@@ -8,6 +8,7 @@ import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/u
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { FormDrawer } from "@/components/ui/form-drawer";
+import { DateInput } from "@/components/ui/date-input";
 import { formatDate, meridaToday } from "@/lib/dates";
 import { useCreatePayment, usePayments, useVoidPayment, type Payment } from "./hooks";
 import { ApiErrorNotice } from "@/components/ui/error-notice";
@@ -159,11 +160,14 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreatePaymentForm>({
     resolver: zodResolver(createPaymentSchema),
     defaultValues: { amount: "", paidOn: today, method: "TRANSFER", reference: "" },
   });
+  const paidOn = watch("paidOn");
 
   async function onSubmit(values: CreatePaymentForm) {
     setError(null);
@@ -212,7 +216,13 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
           <Input data-testid="payment-amount" inputMode="decimal" {...register("amount")} />
         </Field>
         <Field label="Fecha" error={fieldError(create.error, "paidOn") ?? errors.paidOn?.message}>
-          <Input data-testid="payment-paidon" type="date" max={today} {...register("paidOn")} />
+          <DateInput
+            data-testid="payment-paidon"
+            value={paidOn || ""}
+            max={today}
+            invalid={Boolean(errors.paidOn) || fieldError(create.error, "paidOn") != null}
+            onChange={(iso) => setValue("paidOn", iso, { shouldValidate: true })}
+          />
         </Field>
         <Field label="Método">
           <Select data-testid="payment-method" {...register("method")}>

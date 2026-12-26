@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FormDrawer } from "@/components/ui/form-drawer";
+import { DateInput } from "@/components/ui/date-input";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { add, moneyText, pctOf, sub, vat16 } from "@/lib/money";
 import { ArrowLeft } from "lucide-react";
@@ -482,8 +483,11 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<EditForm>({ resolver: zodResolver(editSchema), defaultValues: initial });
+  const dueDate = watch("dueDate");
 
   async function onSubmit(values: EditForm) {
     await update.mutateAsync({ id, input: { name: values.name, dueDate: values.dueDate || undefined } });
@@ -509,7 +513,12 @@ function EditProjectForm({ id, initial }: { id: string; initial: { name: string;
           <Input data-testid="project-edit-name" aria-invalid={errors.name ? true : undefined} {...register("name")} />
         </Field>
         <Field label="Fecha de entrega" error={fieldError(update.error, "dueDate") ?? errors.dueDate?.message}>
-          <Input type="date" data-testid="project-edit-due" {...register("dueDate")} />
+          <DateInput
+            data-testid="project-edit-due"
+            value={dueDate || ""}
+            invalid={Boolean(errors.dueDate) || fieldError(update.error, "dueDate") != null}
+            onChange={(iso) => setValue("dueDate", iso, { shouldValidate: true })}
+          />
         </Field>
       </FormDrawer>
     </>
