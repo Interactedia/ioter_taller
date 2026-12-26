@@ -170,7 +170,8 @@ function itemStageLabel(e: TimeEntry, items: Array<{ id: string; name: string; s
 
 /** Opciones de trabajadores para el selector; nombres e ids del catálogo. */
 function useWorkerOptions(): Map<string, string> {
-  const workers = useWorkerList("catalog", { active: true, limit: 200 });
+  // El backend limita page size a 100 (VALIDATION_ERROR con limit>100).
+  const workers = useWorkerList("catalog", { active: true, limit: 100 });
   return useMemo(() => {
     const map = new Map<string, string>();
     const items = (workers.data as { items?: Array<{ id: string; name: string }> } | undefined)?.items ?? [];
