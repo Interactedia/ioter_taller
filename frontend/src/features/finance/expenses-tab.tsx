@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Ban, CircleCheck, Plus } from "lucide-react";
-import { Button, Field, Input, Select, Alert, SuccessNote } from "@/components/ui/primitives";
+import { Button, Field, Input, Select, SuccessNote } from "@/components/ui/primitives";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge, EmptyState, Spinner, Table } from "@/components/ui/table";
 import { Stat, Panel } from "@/components/ui/ds";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -179,18 +180,29 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
   );
 }
 
-const createExpenseSchema = z.object({
-  categoryId: z.string().uuid("Seleccione categoría"),
-  description: z.string().min(1, "La descripción es requerida").max(500),
-  netAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
-  taxAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
-  nonRecoverableTax: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido").optional(),
-  incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
-  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida").optional(),
-  supplierId: z.string().optional(),
-  itemId: z.string().optional(),
-  reference: z.string().max(200).optional(),
-});
+const createExpenseSchema = z
+  .object({
+    categoryId: z.string().uuid("Seleccione categoría"),
+    description: z.string().min(1, "La descripción es requerida").max(500),
+    netAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
+    taxAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
+    nonRecoverableTax: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido").or(z.literal("")).optional(),
+    incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
+    paid: z.boolean(),
+    // "" = sin fecha de pago (campo no pagado); el regex valida solo cuando hay valor.
+    paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida").or(z.literal("")).optional(),
+    supplierId: z.string().optional(),
+    itemId: z.string().optional(),
+    reference: z.string().max(200).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.paid && !v.paidOn) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["paidOn"], message: "Indique la fecha de pago" });
+    }
+    if (v.paidOn && v.paidOn < v.incurredOn) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["paidOn"], message: "La fecha de pago no puede ser anterior a la fecha del gasto" });
+    }
+  });
 type CreateExpenseForm = z.infer<typeof createExpenseSchema>;
 
 function CreateExpenseForm({ projectId, items, suppliers, categories }: {
@@ -208,11 +220,16 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreateExpenseForm>({
     resolver: zodResolver(createExpenseSchema),
-    defaultValues: { categoryId: "", description: "", netAmount: "", taxAmount: "0.00", incurredOn: today, supplierId: "", itemId: "", reference: "" },
+    defaultValues: { categoryId: "", description: "", netAmount: "", taxAmount: "0.00", incurredOn: today, paid: false, paidOn: "", supplierId: "", itemId: "", reference: "" },
   });
+  const paid = watch("paid");
+  const incurredOn = watch("incurredOn");
+  const paidOn = watch("paidOn");
 
   async function onSubmit(values: CreateExpenseForm) {
     setError(null);
@@ -225,7 +242,8 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
         taxAmount: values.taxAmount,
         incurredOn: values.incurredOn,
         ...(values.nonRecoverableTax ? { nonRecoverableTax: values.nonRecoverableTax } : {}),
-        ...(values.paidOn ? { paidOn: values.paidOn } : {}),
+        // Gasto no pagado: se omite paidOn según contrato (vacío = pendiente de pago).
+        ...(values.paid && values.paidOn ? { paidOn: values.paidOn } : {}),
         ...(values.supplierId ? { supplierId: values.supplierId } : {}),
         ...(values.itemId ? { itemId: values.itemId } : {}),
         ...(values.reference ? { reference: values.reference } : {}),
@@ -255,14 +273,13 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
     <FormDrawer
       open={open}
       title="Registrar gasto"
-      description="Costo incurrido aunque esté impagado; idempotente."
+      description="Costo incurrido aunque esté impagado."
       onClose={() => setOpen(false)}
       onSubmit={handleSubmit(onSubmit)}
       busy={create.isPending || isSubmitting}
       submitLabel="Registrar gasto"
       error={error ? <ApiErrorNotice error={error} /> : null}
     >
-      {error ? <ApiErrorNotice error={error} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Categoría" error={fieldError(create.error, "categoryId") ?? errors.categoryId?.message}>
           <Select data-testid="expense-category" {...register("categoryId")}>
@@ -300,12 +317,43 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
         <Field label="Impuesto no recuperable" error={fieldError(create.error, "nonRecoverableTax") ?? errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
           <Input data-testid="expense-nonrecoverable" inputMode="decimal" {...register("nonRecoverableTax")} />
         </Field>
-        <Field label="Fecha incurrido" error={fieldError(create.error, "incurredOn") ?? errors.incurredOn?.message}>
-          <Input data-testid="expense-incurredon" type="date" max={today} {...register("incurredOn")} />
+        <Field label="Fecha del gasto" error={fieldError(create.error, "incurredOn") ?? errors.incurredOn?.message}>
+          <DateInput
+            data-testid="expense-incurredon"
+            value={incurredOn || ""}
+            max={today}
+            invalid={Boolean(errors.incurredOn) || fieldError(create.error, "incurredOn") != null}
+            onChange={(iso) => setValue("incurredOn", iso, { shouldValidate: true })}
+          />
         </Field>
-        <Field label="Pagado el" error={fieldError(create.error, "paidOn") ?? errors.paidOn?.message} hint="Opcional; vacío = pendiente de pago">
-          <Input data-testid="expense-paidon" type="date" min={undefined} {...register("paidOn")} />
+        <Field label="¿El gasto ya fue pagado?" htmlFor="expense-paid-toggle">
+          <Select
+            id="expense-paid-toggle"
+            data-testid="expense-paid-toggle"
+            value={paid ? "yes" : "no"}
+            onChange={(e) => {
+              const yes = e.target.value === "yes";
+              setValue("paid", yes, { shouldValidate: true });
+              // Al marcar pagado, se sugiere hoy; si es anterior al gasto, usa la fecha del gasto.
+              if (yes && !paidOn) setValue("paidOn", incurredOn && incurredOn > today ? incurredOn : today, { shouldValidate: true });
+            }}
+          >
+            <option value="no">No</option>
+            <option value="yes">Sí</option>
+          </Select>
         </Field>
+        {paid && (
+          <Field label="Fecha de pago" error={fieldError(create.error, "paidOn") ?? errors.paidOn?.message} hint="No anterior al gasto ni futura">
+            <DateInput
+              data-testid="expense-paidon"
+              value={paidOn || ""}
+              min={incurredOn || undefined}
+              max={today}
+              invalid={Boolean(errors.paidOn) || fieldError(create.error, "paidOn") != null}
+              onChange={(iso) => setValue("paidOn", iso, { shouldValidate: true })}
+            />
+          </Field>
+        )}
         <Field label="Referencia" error={fieldError(create.error, "reference") ?? errors.reference?.message} hint="Opcional">
           <Input data-testid="expense-reference" {...register("reference")} />
         </Field>

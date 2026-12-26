@@ -378,7 +378,7 @@ export const API_ERROR_CATALOG: Record<string, KnownApiError> = {
   ),
   EXPENSE_PAID_DATE_INVALID: e(
     "Fecha de pago inválida",
-    "La fecha de pago debe ser una fecha válida.",
+    "La fecha de pago no puede ser anterior a la fecha del gasto.",
     "validation",
     { field: "paidOn" },
   ),

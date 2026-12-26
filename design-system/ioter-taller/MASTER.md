@@ -232,9 +232,13 @@ Utilidades compartidas en `frontend/src/lib/dates.ts`, zona **America/Merida**:
   la parte textual `YYYY-MM-DD` se formatea directamente; los timestamps con `Intl` en zona fija.
   Esto evita desplazamientos de un día en clientes fuera de Merida.
 - El backend conserva su formato ISO original; estas funciones solo presentan.
-- Inputs `type="date"` reciben **siempre** el ISO crudo (`YYYY-MM-DD`), nunca la fecha ya
-  formateada para presentación: un valor `DD/MM/AAAA` no es válido para el input y el campo
-  aparece vacío (causa raíz del bug de fecha en edición de proyecto, corregido en UX01).
+- Captura de fechas: usar el componente compartido `DateInput`
+  (`frontend/src/components/ui/date-input.tsx`), que muestra **DD/MM/AAAA fijo**
+  (máscara manual + calendario en español, zona America/Merida) independientemente
+  del locale del navegador. Valor interno siempre ISO crudo `YYYY-MM-DD`; vacío = `""`.
+  Preservar límites `min`/`max` (ISO) del calendario y validación. No usar inputs
+  `type="date"` nativos para captura de negocio: su formato visible depende del
+  locale del navegador (MM/DD/YYYY en en-US; causa raíz del bug BUG-FECHA-01).
 
 ## 8. Qué no hacer
 
