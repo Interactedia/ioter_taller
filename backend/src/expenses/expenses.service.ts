@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, ProjectStatus, Role } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { PayablesService } from '../payables/payables.service';
+import { ApplyPayment } from '../payables/payables.dto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AppException } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { Permission, roleHasPermission } from '../common/roles';
@@ -39,8 +41,10 @@ function requestHashOf(projectId: string, dto: CreateExpenseDto): string {
     dto.incurredOn.slice(0, 10),
     dto.paidOn?.slice(0, 10) ?? '',
     dto.reference?.trim() ?? '',
-  ].join('|');
-  return sha256(normalized);
+  ];
+  if (!dto.dueDate && !dto.treasuryAccountId && !dto.initialPayment) return sha256(normalized.join('|'));
+  return sha256(JSON.stringify(['v2', ...normalized, dto.dueDate, dto.treasuryAccountId?.toLowerCase(),
+    dto.initialPayment && new Prisma.Decimal(dto.initialPayment).toFixed(2)]));
 }
 
 function todayOperative(): string {
@@ -51,11 +55,22 @@ function dayOf(value: string): string {
   return value.slice(0, 10);
 }
 
+const include = {
+  payable: { select: { id: true, applications: {
+    where: { operation: { reversal: null } }, select: { amount: true },
+  } } },
+};
+type WithPayments = Prisma.ExpenseGetPayload<{ include: typeof include }>;
+
 @Injectable()
 export class ExpensesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly payables: PayablesService) {}
 
-  toDto(expense: Prisma.ExpenseGetPayload<{}>): ExpenseDto {
+  toDto(expense: WithPayments): ExpenseDto {
+    const gross = expense.netAmount.add(expense.taxAmount);
+    const paid = expense.payable
+      ? expense.payable.applications.reduce((sum, a) => sum.add(a.amount), new Prisma.Decimal(0))
+      : expense.paidOn ? gross : new Prisma.Decimal(0);
     const tax = expense.taxAmount;
     const nonRecoverable = expense.nonRecoverableTax;
     return {
@@ -71,7 +86,10 @@ export class ExpensesService {
       nonRecoverableTax: nonRecoverable.toFixed(2),
       incurredOn: expense.incurredOn,
       paidOn: expense.paidOn,
-      paymentStatus: expense.paidOn ? 'PAID' : 'PENDING',
+      paymentStatus: expense.paidOn ? 'PAID' : paid.gt(0) ? 'PARTIAL' : 'PENDING',
+      payableId: expense.payable?.id ?? null,
+      paidAmount: paid.toFixed(2),
+      outstanding: expense.voidedAt ? '0.00' : gross.minus(paid).toFixed(2),
       paidRecordedBy: expense.paidRecordedBy,
       paidRecordedAt: expense.paidRecordedAt,
       reference: expense.reference,
@@ -92,6 +110,7 @@ export class ExpensesService {
     projectId: string,
     dto: CreateExpenseDto,
     actorId: string,
+    role: Role,
   ): Promise<{ expense: ExpenseDto; replayed: boolean }> {
     const net = new Prisma.Decimal(dto.netAmount);
     const tax = new Prisma.Decimal(dto.taxAmount);
@@ -116,6 +135,17 @@ export class ExpensesService {
     if (incurredOn > today) {
       throw AppException.badRequest('EXPENSE_DATE_IN_FUTURE', 'La fecha del gasto no puede ser futura');
     }
+    const total = net.add(tax);
+    const initial = dto.initialPayment ? new Prisma.Decimal(dto.initialPayment) : total;
+    if ((dto.paidOn || dto.treasuryAccountId || dto.initialPayment || dto.dueDate) &&
+        (!roleHasPermission(role, Permission.PayablesWrite) || !roleHasPermission(role, Permission.TreasuryMovementsWrite))) {
+      throw AppException.forbidden();
+    }
+    if ((dto.dueDate && dto.dueDate < incurredOn) || ((dto.initialPayment || dto.treasuryAccountId) && !dto.paidOn) ||
+        (dto.initialPayment && !dto.treasuryAccountId) || !initial.gt(0) || initial.gt(total) ||
+        (initial.lt(total) && !dto.dueDate)) {
+      throw AppException.badRequest('EXPENSE_TERMS_INVALID', 'Verifica cuenta, importe, pago y vencimiento.');
+    }
     if (dto.paidOn !== undefined) {
       this.assertPayableDate(dto.paidOn, incurredOn, today);
     }
@@ -129,17 +159,18 @@ export class ExpensesService {
       if (locked.length === 0) {
         throw AppException.notFound('PROJECT_NOT_FOUND', 'Proyecto no encontrado');
       }
+      const hash = requestHashOf(projectId, dto);
+      const existing = await this.resolveReplay(tx, dto.clientRequestId, hash);
+      if (existing) {
+        if (existing.createdBy !== actorId && !roleHasPermission(role, Permission.ExpensesRead)) throw AppException.forbidden();
+        return { expense: this.toDto(existing), replayed: true };
+      }
+
       if (!EXPENSIBLE_STATUSES.includes(locked[0].status as (typeof EXPENSIBLE_STATUSES)[number])) {
         throw AppException.conflict(
           'PROJECT_NOT_EXPENSIBLE',
           `No se pueden registrar gastos en un proyecto ${locked[0].status}`,
         );
-      }
-
-      const hash = requestHashOf(projectId, dto);
-      const existing = await this.resolveReplay(tx, dto.clientRequestId, hash);
-      if (existing) {
-        return { expense: this.toDto(existing), replayed: true };
       }
 
       const category = await tx.expenseCategory.findUnique({
@@ -188,6 +219,11 @@ export class ExpensesService {
         }
       }
 
+      if (dto.paidOn && !dto.treasuryAccountId) {
+        await this.requireLegacy(tx);
+        if (dto.dueDate) throw AppException.badRequest('ACCOUNT_REQUIRED', 'Selecciona una cuenta.');
+      }
+      const legacyPaid = dto.paidOn && !dto.treasuryAccountId;
       const created = await tx.expense
         .create({
           data: {
@@ -200,34 +236,55 @@ export class ExpensesService {
             taxAmount: tax,
             nonRecoverableTax: nonRecoverable,
             incurredOn: new Date(`${incurredOn}T00:00:00.000Z`),
-            paidOn: dto.paidOn ? new Date(`${dayOf(dto.paidOn)}T00:00:00.000Z`) : null,
-            paidRecordedBy: dto.paidOn ? actorId : null,
-            paidRecordedAt: dto.paidOn ? new Date() : null,
+            paidOn: legacyPaid ? new Date(`${dayOf(dto.paidOn!)}T00:00:00.000Z`) : null,
+            paidRecordedBy: legacyPaid ? actorId : null,
+            paidRecordedAt: legacyPaid ? new Date() : null,
             reference: dto.reference?.trim() || null,
             clientRequestId: dto.clientRequestId,
             requestHash: hash,
             createdBy: actorId,
           },
-        })
-        .catch(async (error) => {
-          // Dos solicitudes con la misma clave: la restriccion UNIQUE resuelve la carrera.
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-            const winner = await this.resolveReplay(tx, dto.clientRequestId, hash);
-            if (winner) {
-              return winner;
-            }
-          }
-          throw error;
         });
-
-      return { expense: this.toDto(created), replayed: false };
+      if (dto.dueDate || dto.treasuryAccountId) {
+        const payable = await tx.payable.create({ data: {
+          expenseId: created.id, dueDate: new Date(dto.dueDate ?? dto.paidOn!), createdBy: actorId,
+        } });
+        if (dto.treasuryAccountId) {
+          await this.apply(tx, payable.id, dto.treasuryAccountId, dto.paidOn!, initial, actorId, randomUUID());
+        }
+      }
+      return { expense: await this.read(tx, created.id), replayed: false };
+    }).catch(async error => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const winner = await this.resolveReplay(this.prisma, dto.clientRequestId, requestHashOf(projectId, dto));
+        if (winner && (winner.createdBy === actorId || roleHasPermission(role, Permission.ExpensesRead))) {
+          return { expense: this.toDto(winner), replayed: true };
+        }
+        throw AppException.conflict('IDEMPOTENCY_KEY_CONFLICT', 'Solicitud duplicada.');
+      }
+      throw error;
     });
   }
 
-  /**
-   * Marca el gasto como pagado: registra fecha, actor y momento del pago; no modifica
-   * importes ni genera otro gasto (INT-06). No hay pagos parciales (ADR-04).
-   */
+  private async requireLegacy(tx: Tx) {
+    await tx.$executeRaw`LOCK TABLE treasury_cutover IN SHARE MODE`;
+    if (await tx.treasuryCutover.count()) {
+      throw AppException.badRequest('ACCOUNT_REQUIRED', 'Selecciona la cuenta de pago.');
+    }
+  }
+
+  private async read(tx: Tx, id: string) {
+    return this.toDto(await tx.expense.findUniqueOrThrow({ where: { id }, include }));
+  }
+
+  private apply(tx: Tx, payableId: string, accountId: string, occurredOn: string, amount: Prisma.Decimal,
+    actorId: string, clientRequestId: string) {
+    const input = Object.assign(new ApplyPayment(), {
+      accountId, occurredOn, amount: amount.toFixed(2), actorId, clientRequestId, reason: 'Pago de gasto',
+    });
+    return this.payables.post(payableId, input, actorId, undefined, tx);
+  }
+
   async markPaid(id: string, dto: MarkExpensePaidDto, actorId: string): Promise<ExpenseDto> {
     const today = todayOperative();
     return this.prisma.$transaction(async (tx) => {
@@ -240,9 +297,6 @@ export class ExpensesService {
       }
       if (expense.voidedAt) {
         throw AppException.conflict('EXPENSE_VOIDED', 'El gasto esta anulado');
-      }
-      if (expense.paidOn) {
-        throw AppException.conflict('EXPENSE_ALREADY_PAID', 'El gasto ya esta pagado');
       }
       const incurredOn = expense.incurredOn.toISOString().slice(0, 10);
       this.assertPayableDate(dto.paidOn, incurredOn, today);
@@ -260,10 +314,29 @@ export class ExpensesService {
         );
       }
 
-      if (await tx.payable.findUnique({ where: { expenseId: id } })) {
-        throw AppException.conflict("EXPENSE_HAS_PAYABLE", "Gestiona este gasto desde cuentas por pagar.");
+      const current = await tx.expense.findUniqueOrThrow({ where: { id }, include });
+      if (current.voidedAt) throw AppException.conflict('EXPENSE_VOIDED', 'Gasto anulado.');
+      if (dto.treasuryAccountId && dto.clientRequestId) {
+        const prior = await tx.treasuryOperation.findUnique({
+          where: { clientRequestId: dto.clientRequestId }, include: { application: true },
+        });
+        if (prior && (!prior.application || prior.application.payableId !== current.payable?.id)) {
+          throw AppException.conflict('IDEMPOTENCY_KEY_CONFLICT', 'Clave utilizada.');
+        }
+        if (!prior && current.paidOn) throw AppException.conflict('EXPENSE_ALREADY_PAID', 'Gasto pagado.');
+        const payable = current.payable ?? await tx.payable.create({ data: {
+          expenseId: id, dueDate: new Date(dto.paidOn), createdBy: actorId,
+        } });
+        const amount = prior?.application?.amount ?? new Prisma.Decimal(this.toDto(current).outstanding);
+        await this.apply(tx, payable.id, dto.treasuryAccountId, dto.paidOn, amount, actorId, dto.clientRequestId);
+        return this.read(tx, id);
       }
+      if (dto.treasuryAccountId || dto.clientRequestId) throw AppException.badRequest('PAYMENT_FIELDS_REQUIRED', 'Cuenta y clave obligatorias.');
+      if (current.paidOn) throw AppException.conflict('EXPENSE_ALREADY_PAID', 'Gasto pagado.');
+      if (current.payable) throw AppException.conflict('EXPENSE_HAS_PAYABLE', 'Selecciona cuenta y clave de pago.');
+      await this.requireLegacy(tx);
       const updated = await tx.expense.update({
+        include,
         where: { id },
         data: {
           paidOn: new Date(`${dayOf(dto.paidOn)}T00:00:00.000Z`),
@@ -310,6 +383,7 @@ export class ExpensesService {
         throw AppException.conflict("EXPENSE_HAS_PAYMENTS", "Revierte los abonos vigentes antes de anular el gasto.");
       }
       const updated = await tx.expense.update({
+        include,
         where: { id },
         data: { voidedAt: new Date(), voidedBy: actorId, voidReason: reason },
       });
@@ -327,7 +401,7 @@ export class ExpensesService {
     if (!canReadAll && !canReadOwn) {
       throw AppException.forbidden('FORBIDDEN', 'Permiso denegado');
     }
-    const expense = await this.prisma.expense.findUnique({ where: { id } });
+    const expense = await this.prisma.expense.findUnique({ where: { id }, include });
     if (!expense) {
       throw AppException.notFound('EXPENSE_NOT_FOUND', 'Gasto no encontrado');
     }
@@ -356,6 +430,7 @@ export class ExpensesService {
     const [total, expenses, totals] = await Promise.all([
       this.prisma.expense.count({ where }),
       this.prisma.expense.findMany({
+        include,
         where,
         orderBy: [{ incurredOn: 'asc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
@@ -387,9 +462,16 @@ export class ExpensesService {
         COALESCE(SUM(tax_amount), 0) AS total_tax,
         COALESCE(SUM(non_recoverable_tax), 0) AS total_non_recoverable_tax,
         COALESCE(SUM(net_amount + non_recoverable_tax), 0) AS direct_cost,
-        COALESCE(SUM(CASE WHEN paid_on IS NOT NULL THEN net_amount + tax_amount ELSE 0 END), 0) AS total_paid,
-        COALESCE(SUM(CASE WHEN paid_on IS NULL THEN net_amount + tax_amount ELSE 0 END), 0) AS total_pending
+        COALESCE(SUM(CASE WHEN paid_on IS NOT NULL THEN net_amount + tax_amount ELSE COALESCE(ap.applied, 0) END), 0) AS total_paid,
+        COALESCE(SUM(CASE WHEN paid_on IS NULL THEN net_amount + tax_amount - COALESCE(ap.applied, 0) ELSE 0 END), 0) AS total_pending
       FROM expenses
+      LEFT JOIN LATERAL (
+        SELECT SUM(a.amount) AS applied FROM payables p
+        JOIN payment_applications a ON a.payable_id = p.id
+        WHERE p.expense_id = expenses.id AND NOT EXISTS (
+          SELECT 1 FROM treasury_operations r WHERE r.reversal_of_id = a.operation_id
+        )
+      ) ap ON true
       WHERE project_id = ${projectId}::uuid
         AND voided_at IS NULL
     `;
@@ -412,8 +494,8 @@ export class ExpensesService {
     tx: Tx,
     clientRequestId: string,
     hash: string,
-  ): Promise<Prisma.ExpenseGetPayload<{}> | null> {
-    const existing = await tx.expense.findUnique({ where: { clientRequestId } });
+  ): Promise<WithPayments | null> {
+    const existing = await tx.expense.findUnique({ where: { clientRequestId }, include });
     if (!existing) {
       return null;
     }
