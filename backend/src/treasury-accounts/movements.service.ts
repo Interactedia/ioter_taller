@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, TreasuryOperation } from '@prisma/client';
+import { Prisma, TreasuryAccount, TreasuryOperation } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppException } from '../common/errors';
@@ -11,11 +11,28 @@ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Merida' });
 
 function view(op: TreasuryOperation & { movements: { accountId: string; amount: Prisma.Decimal }[] }) {
   return {
-    id: op.id, accountId: op.openingAccountId ?? op.movements[0].accountId,
+    id: op.id, reversalOfId: op.reversalOfId, accountId: op.openingAccountId ?? op.movements[0].accountId,
     actorId: op.actorId, opening: op.openingAccountId !== null,
     reason: op.reason, occurredOn: day(op.occurredOn), createdAt: op.createdAt.toISOString(),
     amount: op.movements[0]?.amount.toFixed(2) ?? '0.00',
   };
+}
+
+export async function checkPosition(tx: Prisma.TransactionClient, account: TreasuryAccount, date: string, amount: Prisma.Decimal) {
+  const accountId = account.id;
+  // Check every affected end-of-day position, including dates after a backdated entry.
+  const [bounds] = await tx.$queryRaw<{ low: Prisma.Decimal; high: Prisma.Decimal }[]>`
+    WITH entries AS (
+      SELECT o.occurred_on AS d, m.amount AS delta FROM treasury_movements m
+      JOIN treasury_operations o ON o.id = m.operation_id WHERE m.account_id = ${accountId}::uuid
+      UNION ALL SELECT ${date}::date, ${amount}::numeric
+    ), positions AS (
+      SELECT d, SUM(SUM(delta)) OVER (ORDER BY d) AS balance FROM entries GROUP BY d
+    ) SELECT MIN(balance) AS low, MAX(balance) AS high FROM positions WHERE d >= ${date}::date`;
+  const credit = account.creditLimit;
+  if (credit ? bounds.low.lt(credit.negated()) || (account.type === 'CREDIT_LINE' && bounds.high.gt(0)) : bounds.low.lt(0)) {
+    throw AppException.conflict('ACCOUNT_LIMIT_EXCEEDED', 'El movimiento excede el saldo o límite permitido.');
+  }
 }
 
 @Injectable()
@@ -79,19 +96,7 @@ export class MovementsService {
           throw AppException.conflict('CUTOVER_DATE_INVALID', 'Fecha incompatible con el corte de tesorería.');
         }
 
-        // Check every affected end-of-day position, including dates after a backdated entry.
-        const [bounds] = await tx.$queryRaw<{ low: Prisma.Decimal; high: Prisma.Decimal }[]>`
-          WITH entries AS (
-            SELECT o.occurred_on AS d, m.amount AS delta FROM treasury_movements m
-            JOIN treasury_operations o ON o.id = m.operation_id WHERE m.account_id = ${accountId}::uuid
-            UNION ALL SELECT ${dto.occurredOn}::date, ${amount}::numeric
-          ), positions AS (
-            SELECT d, SUM(SUM(delta)) OVER (ORDER BY d) AS balance FROM entries GROUP BY d
-          ) SELECT MIN(balance) AS low, MAX(balance) AS high FROM positions WHERE d >= ${dto.occurredOn}::date`;
-        const credit = account.creditLimit;
-        if (credit ? bounds.low.lt(credit.negated()) || (account.type === 'CREDIT_LINE' && bounds.high.gt(0)) : bounds.low.lt(0)) {
-          throw AppException.conflict('ACCOUNT_LIMIT_EXCEEDED', 'El movimiento excede el saldo o límite permitido.');
-        }
+        await checkPosition(tx, account, dto.occurredOn, amount);
         return view(await tx.treasuryOperation.create({
           data: {
             clientRequestId, requestHash, occurredOn, actorId, reason,
