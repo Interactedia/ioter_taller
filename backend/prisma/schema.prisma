@@ -28,6 +28,9 @@ enum Role {
 }
 
 model User {
+  recurrences RecurringExpense[] @relation("RecurringAuthor")
+  stoppedRecurrences RecurringExpense[] @relation("RecurringStop")
+  confirmedOccurrences ExpenseOccurrence[]
   generalCreated GeneralExpense[] @relation("GeneralCreator")
   generalVoided GeneralExpense[] @relation("GeneralVoider")
   receipts GeneralReceipt[]
@@ -375,6 +378,7 @@ model TimeEntry {
 
 // U05: proveedores, categorias de gastos y gastos incurridos (ADR-04, DECISIONES-CIERRE INT-03/04).
 model ExpenseCategory {
+  recurrences RecurringExpense[]
   generalExpenses GeneralExpense[]
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String    @unique @db.VarChar(200)
@@ -387,6 +391,7 @@ model ExpenseCategory {
 }
 
 model Supplier {
+  recurrences RecurringExpense[]
   generalExpenses GeneralExpense[]
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String    @db.VarChar(200)
@@ -590,6 +595,7 @@ model PaymentApplication {
 }
 
 model GeneralExpense {
+  occurrence ExpenseOccurrence?
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   categoryId String @map("category_id") @db.Uuid
   category ExpenseCategory @relation(fields:[categoryId], references:[id], onDelete:Restrict)
@@ -631,4 +637,48 @@ model GeneralReceipt {
   creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
   @@index([generalExpenseId])
   @@map("general_receipts")
+}
+
+model RecurringExpense {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientRequestId String @unique @map("client_request_id") @db.Uuid
+  requestHash String @map("request_hash") @db.Char(64)
+  categoryId String @map("category_id") @db.Uuid
+  category ExpenseCategory @relation(fields:[categoryId], references:[id], onDelete:Restrict)
+  supplierId String? @map("supplier_id") @db.Uuid
+  supplier Supplier? @relation(fields:[supplierId], references:[id], onDelete:Restrict)
+  description String @db.VarChar(500)
+  startsOn DateTime @map("starts_on") @db.Date
+  nextOn DateTime @map("next_on") @db.Date
+  intervalMonths Int @map("interval_months")
+  dueDays Int @map("due_days")
+  netAmount Decimal? @map("net_amount") @db.Decimal(14,2)
+  taxAmount Decimal? @map("tax_amount") @db.Decimal(14,2)
+  nonRecoverableTax Decimal? @map("non_recoverable_tax") @db.Decimal(14,2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation("RecurringAuthor",fields:[createdBy],references:[id],onDelete:Restrict)
+  stoppedAt DateTime? @map("stopped_at") @db.Timestamptz(6)
+  stoppedBy String? @map("stopped_by") @db.Uuid
+  stopper User? @relation("RecurringStop",fields:[stoppedBy],references:[id],onDelete:Restrict)
+  stopReason String? @map("stop_reason") @db.VarChar(500)
+  occurrences ExpenseOccurrence[]
+  @@index([stoppedAt,nextOn])
+  @@map("recurring_expenses")
+}
+
+model ExpenseOccurrence {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recurringExpenseId String @map("recurring_expense_id") @db.Uuid
+  recurrence RecurringExpense @relation(fields:[recurringExpenseId],references:[id],onDelete:Restrict)
+  scheduledOn DateTime @map("scheduled_on") @db.Date
+  generalExpenseId String? @unique @map("general_expense_id") @db.Uuid
+  expense GeneralExpense? @relation(fields:[generalExpenseId],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  confirmedBy String? @map("confirmed_by") @db.Uuid
+  confirmer User? @relation(fields:[confirmedBy],references:[id],onDelete:Restrict)
+  @@unique([recurringExpenseId,scheduledOn])
+  @@index([scheduledOn,id])
+  @@map("expense_occurrences")
 }

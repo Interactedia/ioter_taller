@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN08
+# IOTER · Mapa de avance al presentar FIN09
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -12,8 +12,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN05 | Cobros de proyectos vinculados a cuentas | Integrado · PR #6 |
 | FIN06 | Obligaciones y pagos parciales | Integrado · PR #7 |
 | FIN07 | Integración de gastos de proyecto | Integrado · PR #8 |
-| FIN08 | Gastos generales y comprobantes | En revisión · falta validar MinIO en línea |
-| FIN09 | Gastos recurrentes | Pendiente |
+| FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
+| FIN09 | Gastos recurrentes | En revisión |
 | FIN10–12 | Documentos, financiamientos y socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
@@ -96,3 +96,19 @@ En una fecha de operación, crear 8 clientes, 6 trabajadores y 10 proyectos de 8
 | Costo directo por proyecto | 3 000 |
 
 El escenario no cubre devengo de nómina, recurrencia ni cierre mensual. Es una prueba de backend con datos sintéticos.
+
+FIN08 pasó también con MinIO en línea en QA local. Se compiló MinIO con dirección local 127.0.0.1 cuando el entorno impide enumerar interfaces. Se verificaron descarga, contenido, tamaño, SHA-256, permisos, vínculo con el gasto y rechazo de lectura anónima del objeto. No acredita despliegue en producción.
+
+## FIN09 · Gastos recurrentes
+
+ADMIN y FINANCE usan GET y POST /api/v1/recurring-expenses. Es una plantilla de gasto general. No genera cargos bancarios ni modifica proyectos.
+
+- clientRequestId UUID estable por intento, categoryId activo, supplierId opcional, description y startsOn desde hoy en Mérida. No generar deudas previas al alta. Registrar históricos por FIN08 si corresponde.
+- intervalMonths admite 1, 2, 3 o 12. Si el día original no existe se usa el último día del mes y se recupera el día original en el periodo siguiente. dueDays indica días naturales entre la fecha programada y el vencimiento, de 0 a 365.
+- Para renta fija enviar fixed con netAmount, taxAmount y opcionalmente nonRecoverableTax en cadenas decimales. Generar el gasto y su obligación pendiente en la misma transacción. La plantilla conserva el autor y el periodo documenta el origen automático.
+- Para luz variable omitir fixed. El periodo queda WAITING sin gasto ni obligación. Confirmar importes reales en POST /api/v1/recurring-expenses/occurrences/{id}/confirm con netAmount, taxAmount y opcionalmente nonRecoverableTax. La fecha de referencia sigue siendo la programada.
+- GET /api/v1/recurring-expenses/occurrences permite filtrar por recurringExpenseId y status (WAITING, GENERATED, VOID). Pagar desde FIN06. Anular el gasto conserva el periodo y evita regeneración automática.
+- POST /api/v1/recurring-expenses/{id}/stop exige reason. Detener impide nuevos periodos y conserva los existentes, incluidos los que esperan confirmación. Para cambios futuros detener y crear otra plantilla sin solapar fechas.
+- La API examina fechas al arrancar y cada minuto para recuperar periodos vencidos. Cada ejecución recupera hasta 24 periodos por plantilla y continúa en el siguiente ciclo. Cada periodo se serializa con bloqueo de fila y tiene clave única. Si falla, no avanza nextOn y se reintenta. Con la API apagada la recuperación espera al reinicio. Revisar registros de error y plantillas activas con nextOn atrasado, especialmente al archivar proveedores o categorías.
+
+Ejecutar node qa/fin09.mjs en QA aislado con cuatro usuarios y API activa. La prueba compara movimientos de tesorería antes y después, por lo que requiere ausencia de otras capturas simultáneas en esa base.

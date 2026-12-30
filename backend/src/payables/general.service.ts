@@ -73,7 +73,7 @@ export class GeneralService {
     return { items: rows.map(present), total, page, limit };
   }
 
-  async create(dto: GeneralInput, createdBy: string) {
+  async create(dto: GeneralInput, createdBy: string, parent?: Prisma.TransactionClient) {
     const { clientRequestId, categoryId, supplierId, paidOn, treasuryAccountId, incurredOn } = dto;
     const description = dto.description.trim();
     const reference = dto.reference?.trim() || null;
@@ -126,50 +126,53 @@ export class GeneralService {
         throw AppException.conflict('IDEMPOTENCY_KEY_CONFLICT', 'Solicitud diferente.');
       return present(row);
     };
+    const insert = async (tx: Prisma.TransactionClient) => {
+      if (
+        !(await tx.expenseCategory.count({ where: { id: categoryId, active: true } })) ||
+        (supplierId && !(await tx.supplier.count({ where: { id: supplierId, archivedAt: null } })))
+      ) {
+        throw AppException.badRequest('GENERAL_CATALOG', 'Categoría o proveedor no disponible.');
+      }
+      const row = await tx.generalExpense.create({
+        data: {
+          categoryId,
+          supplierId,
+          description,
+          reference,
+          incurredOn: new Date(incurredOn),
+          netAmount,
+          taxAmount,
+          nonRecoverableTax,
+          clientRequestId,
+          requestHash,
+          createdBy,
+        },
+      });
+      const payable = await tx.payable.create({
+        data: { generalExpenseId: row.id, dueDate: new Date(due), createdBy },
+      });
+      if (payment)
+        await this.payments.post(
+          payable.id,
+          Object.assign(new ApplyPayment(), {
+            clientRequestId,
+            accountId: treasuryAccountId,
+            amount: payment.toFixed(2),
+            occurredOn: paidOn,
+            reason: 'Pago inicial de gasto general',
+          }),
+          createdBy,
+          undefined,
+          tx,
+        );
+      return this.get(row.id, tx);
+    };
+    // Recurrences already hold their own row lock and enforce uniqueness per period.
+    if (parent) return insert(parent);
     const previous = await replay();
     if (previous) return previous;
     try {
-      return await this.db.$transaction(async (tx) => {
-        if (
-          !(await tx.expenseCategory.count({ where: { id: categoryId, active: true } })) ||
-          (supplierId && !(await tx.supplier.count({ where: { id: supplierId, archivedAt: null } })))
-        ) {
-          throw AppException.badRequest('GENERAL_CATALOG', 'Categoría o proveedor no disponible.');
-        }
-        const row = await tx.generalExpense.create({
-          data: {
-            categoryId,
-            supplierId,
-            description,
-            reference,
-            incurredOn: new Date(incurredOn),
-            netAmount,
-            taxAmount,
-            nonRecoverableTax,
-            clientRequestId,
-            requestHash,
-            createdBy,
-          },
-        });
-        const payable = await tx.payable.create({
-          data: { generalExpenseId: row.id, dueDate: new Date(due), createdBy },
-        });
-        if (payment)
-          await this.payments.post(
-            payable.id,
-            Object.assign(new ApplyPayment(), {
-              clientRequestId,
-              accountId: treasuryAccountId,
-              amount: payment.toFixed(2),
-              occurredOn: paidOn,
-              reason: 'Pago inicial de gasto general',
-            }),
-            createdBy,
-            undefined,
-            tx,
-          );
-        return this.get(row.id, tx);
-      });
+      return await this.db.$transaction(insert);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const match = await replay();
