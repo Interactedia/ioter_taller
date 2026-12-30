@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedRequest } from '../common/authenticated-request';
 import { RequirePermissions } from '../common/decorators';
-import { Permission } from '../common/roles';
+import { Permission, roleHasPermission } from '../common/roles';
 import { PaginationQueryDto } from '../common/pagination';
 import { AccountHistory, MovementInput, MovementView } from './movements.dto';
 import { MovementsService } from './movements.service';
@@ -30,7 +30,8 @@ export class MovementsController {
   @Get('movements')
   @RequirePermissions(Permission.TreasuryMovementsRead)
   @ApiOkResponse({ type: AccountHistory })
-  history(@Param('id', ParseUUIDPipe) id: string, @Query() query: PaginationQueryDto) {
-    return this.service.history(id, query);
+  history(@Param('id', ParseUUIDPipe) id: string, @Query() query: PaginationQueryDto, @Req() req: AuthenticatedRequest) {
+    return this.service.history(id, query, roleHasPermission(req.user!.role, Permission.ShareholderRead));
   }
 }
+

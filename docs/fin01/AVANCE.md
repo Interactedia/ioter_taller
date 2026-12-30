@@ -16,7 +16,7 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
 | FIN11 | Financiamientos | Integrado · PR #12 |
-| FIN12 | Movimientos de socios | En análisis |
+| FIN12 | Movimientos de socios | Implementado · en revisión |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -162,7 +162,7 @@ Sin cálculo automático de intereses, aplicación automática de pagos a cuotas
 
 ## FIN12 · Movimientos de socios
 
-Rama feat/fin12-shareholders. Análisis inicial. No hay implementación todavía.
+Rama feat/fin12-shareholders. Backend en revisión, sin despliegue.
 
 ### Controles de aceptación según ADR-15
 
@@ -171,6 +171,23 @@ Rama feat/fin12-shareholders. Análisis inicial. No hay implementación todavía
 - Probar una entrada y su reversión con los cuatro roles. Comprobar que la reversión genérica no permita eludir el permiso de origen y que el reintento no duplique el movimiento.
 - Comprobar que una operación sin fondos se rechace completa y que los movimientos ordinarios de FIN04 sigan visibles para los roles autorizados.
 
-### Propuesta pendiente de decisión
+### Operación para ADMIN
 
-Separar aportaciones y retiros de capital de los préstamos entre socios y empresa. Definir sentidos del préstamo, cuentas admitidas, saldo inicial por socio y necesidad de comprobantes antes de establecer contratos o migraciones.
+Bajo /api/v1/shareholders, GET lista socios con paginación y el porcentaje total asignado. POST registra name, percentage y reason. POST /{id}/participation cambia percentage con reason. La suma puede ser inferior al 100% durante la captura. Para reasignar participación, reducir primero el porcentaje del cedente. Se guarda el porcentaje anterior, el nuevo, la fecha y el actor. Los cambios no modifican operaciones anteriores.
+
+GET /{id}/movements devuelve historial paginado y acumulados del socio para todas las páginas. POST en la misma ruta recibe clientRequestId UUID, accountId, occurredOn (AAAA-MM-DD en Mérida), reason, kind y amount positivo en MXN como cadena decimal. Usar una cuenta bancaria o caja activa con apertura. La dirección es relativa a la empresa.
+
+| Entrada | Salida | Tratamiento |
+|---|---|---|
+| CONTRIBUTION | WITHDRAWAL | Acumulados independientes de aportaciones y retiros por socio |
+| BORROW_FROM_PARTNER | REPAY_PARTNER | Capital que la empresa debe al socio |
+| COLLECT_PRINCIPAL | LEND_TO_PARTNER | Capital que el socio debe a la empresa |
+| INTEREST_RECEIVED | INTEREST_PAID | Interés efectivamente cobrado o pagado, capturado manualmente |
+
+No compensar los préstamos de sentidos opuestos. Un abono no puede exceder el capital pendiente al cierre de ningún día afectado. Los intereses no modifican capital. Registrar cada flujo una sola vez. Los retiros no reparten utilidades ni dependen del porcentaje. No se calcula devengo ni se importan saldos previos. Para saldos históricos, conciliar antes del corte sin duplicar las aperturas de tesorería.
+
+POST /{id}/movements/{op}/reverse requiere clientRequestId, occurredOn y reason. Genera una operación opuesta sin borrar el original. Para adjuntar un comprobante usar POST /movements/{op}/receipts con file multipart. Descargar con GET /movements/{op}/receipts/{receiptId}/download. Los comprobantes siguen disponibles tras la reversión y se excluyen del índice de documentos financieros.
+
+### QA
+
+Ejecutar node qa/fin12.mjs con la API compilada, Swagger, PostgreSQL 16 de QA sin socios previos, MinIO privado y los cuatro usuarios de FIN10. El escenario crea dos socios, comprueba el límite conjunto con escrituras simultáneas, mantiene ambos préstamos abiertos, verifica retiros y comprobantes y prueba las reversiones y los rechazos de acceso. No ejecutar sobre datos operativos.
