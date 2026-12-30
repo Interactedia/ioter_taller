@@ -11,27 +11,30 @@ import { ApplyPayment, CreatePayable, PayableView } from './payables.dto';
 type Tx = Prisma.TransactionClient;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Merida' }).format(new Date());
-const include = {
+export const payableInclude = {
+  generalExpense: true,
   expense: true,
   applications: {
     orderBy: { id: 'asc' as const },
     include: { operation: { include: { movements: true, reversal: { select: { id: true } } } } },
   },
 };
-type Row = Prisma.PayableGetPayload<{include: typeof include}>;
+type Row = Prisma.PayableGetPayload<{include: typeof payableInclude}>;
 
 function totals(row: Row) {
-  const total = row.expense.netAmount.add(row.expense.taxAmount);
+  const source = row.expense ?? row.generalExpense!;
+  const total = source.netAmount.add(source.taxAmount);
   const active = row.applications.filter(a => !a.operation.reversal);
   const paid = active.reduce((sum, a) => sum.add(a.amount), new Prisma.Decimal(0));
   return { total, active, paid, outstanding: total.minus(paid) };
 }
 
-function view(row: Row): PayableView {
+export function view(row: Row): PayableView {
   const { total, paid, outstanding } = totals(row);
-  const { projectId, supplierId, description } = row.expense;
+  const { supplierId, description } = row.expense ?? row.generalExpense!;
+  const projectId = row.expense?.projectId ?? null;
   return {
-    id: row.id, expenseId: row.expenseId, projectId, supplierId, description,
+    id: row.id, expenseId: row.expenseId, generalExpenseId: row.generalExpenseId, projectId, supplierId, description,
     dueDate: day(row.dueDate), total: total.toFixed(2), paid: paid.toFixed(2),
     outstanding: outstanding.toFixed(2), overdue: outstanding.gt(0) && day(row.dueDate) < today(),
     status: paid.isZero() ? 'PENDING' : outstanding.isZero() ? 'PAID' : 'PARTIAL',
@@ -56,6 +59,14 @@ async function lockSource(tx: Tx, expenseId: string, reversing = false) {
   return expense;
 }
 
+export async function lockGeneral(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM general_expenses WHERE id = ${id}::uuid FOR UPDATE`;
+  const row = await tx.generalExpense.findUnique({ where: { id } });
+  if (!row) throw AppException.notFound();
+  if (row.voidedAt) throw AppException.conflict('GENERAL_VOID', 'Gasto general anulado.');
+  return row;
+}
+
 @Injectable()
 export class PayablesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -68,20 +79,20 @@ export class PayablesService {
       }
       const dueDate = new Date(dto.dueDate);
       if (dueDate < expense.incurredOn) throw AppException.badRequest('DUE_DATE_INVALID', 'Vencimiento anterior al gasto.');
-      return view(await tx.payable.create({ data: { expenseId: expense.id, dueDate, createdBy }, include }));
+      return view(await tx.payable.create({ data: { expenseId: expense.id, dueDate, createdBy }, include: payableInclude }));
     });
   }
 
   async get(id: string, tx: Tx = this.prisma) {
-    const row = await tx.payable.findFirst({ where: { id, expense: { voidedAt: null } }, include });
+    const row = await tx.payable.findFirst({ where: { id, OR: [{ expense: { voidedAt: null } }, { generalExpense: { voidedAt: null } }] }, include: payableInclude });
     if (!row) throw AppException.notFound();
     return view(row);
   }
 
   async list({ page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: PaginationQueryDto) {
-    const where = { expense: { voidedAt: null } };
+    const where = { OR: [{ expense: { voidedAt: null } }, { generalExpense: { voidedAt: null } }] };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.payable.findMany({ where, include, skip: (page - 1) * limit, take: limit,
+      this.prisma.payable.findMany({ where, include: payableInclude, skip: (page - 1) * limit, take: limit,
         orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] }),
       this.prisma.payable.count({ where }),
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
@@ -107,13 +118,15 @@ export class PayablesService {
       return prior ? this.get(id, tx) : null;
     };
     const execute = async (tx: Tx) => {
-        const source = await tx.payable.findUnique({ where: { id }, select: { expenseId: true } });
+        const source = await tx.payable.findUnique({ where: { id }, select: { expenseId: true, generalExpenseId: true } });
         if (!source) throw AppException.notFound();
-        const expense = await lockSource(tx, source.expenseId, Boolean(applicationId));
+        const expense = source.expenseId
+          ? await lockSource(tx, source.expenseId, Boolean(applicationId))
+          : await lockGeneral(tx, source.generalExpenseId!);
         await tx.$queryRaw`SELECT id FROM payables WHERE id = ${id}::uuid FOR UPDATE`;
         const prior = await replay(tx);
         if (prior) return prior;
-        const row = await tx.payable.findUniqueOrThrow({ where: { id }, include });
+        const row = await tx.payable.findUniqueOrThrow({ where: { id }, include: payableInclude });
         const { active, outstanding } = totals(row);
         const original = active.find(a => a.id === applicationId);
         if (applicationId && (!original || occurredOn < original.operation.occurredOn)) {
@@ -133,11 +146,11 @@ export class PayablesService {
           movements: { create: { accountId, amount: delta } },
           application: original ? undefined : { create: { payableId: id, amount: requested! } },
         } });
-        const updated = await tx.payable.findUniqueOrThrow({ where: { id }, include });
+        const updated = await tx.payable.findUniqueOrThrow({ where: { id }, include: payableInclude });
         const result = totals(updated);
         const paidOn = result.outstanding.isZero()
           ? new Date(Math.max(...result.active.map(a => a.operation.occurredOn.getTime()))) : null;
-        await tx.expense.update({ where: { id: expense.id }, data: {
+        if (source.expenseId) await tx.expense.update({ where: { id: expense.id }, data: {
           paidOn, paidRecordedBy: paidOn ? actorId : null, paidRecordedAt: paidOn ? new Date() : null,
         } });
         return view(updated);
@@ -154,3 +167,4 @@ export class PayablesService {
     }
   }
 }
+

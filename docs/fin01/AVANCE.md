@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN07
+# IOTER · Mapa de avance al presentar FIN08
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -11,8 +11,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN04 | Transferencias, disposiciones, pagos y reversiones | Integrado · PR #5 |
 | FIN05 | Cobros de proyectos vinculados a cuentas | Integrado · PR #6 |
 | FIN06 | Obligaciones y pagos parciales | Integrado · PR #7 |
-| FIN07 | Integración de gastos de proyecto | En revisión |
-| FIN08–09 | Gastos generales y recurrentes | Pendiente |
+| FIN07 | Integración de gastos de proyecto | Integrado · PR #8 |
+| FIN08 | Gastos generales y comprobantes | En revisión · falta validar MinIO en línea |
+| FIN09 | Gastos recurrentes | Pendiente |
 | FIN10–12 | Documentos, financiamientos y socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
@@ -69,3 +70,29 @@ Ejecutar qa/fin07.mjs en QA aislado tras FIN06. Con un gasto de 5 000 más 800 r
 
 Antes de producción, repetir por interfaz con usuarios operativos. Contrastar una semana de operaciones con recibos, estados de cuenta y arqueo de caja. Resolver toda diferencia y probar restauración y migraciones completas en una copia aislada.
 
+
+## FIN08 · Gastos generales
+
+ADMIN y FINANCE usan POST /api/v1/general-expenses sin proyecto ni partida. Reutiliza categoría activa, proveedor opcional y los términos de FIN07. Exigir vencimiento si queda saldo. GET acepta from y to inclusivos sobre incurredOn y pagina gastos vigentes. GET /api/v1/general-expenses/{id} conserva el detalle de anulados. El costo operativo es neto más impuesto no recuperable. No sumarlo al costo directo de los proyectos.
+
+Cada obligación tiene exactamente un origen. Los consumidores de payables deben admitir projectId y expenseId nulos cuando generalExpenseId tiene valor. Aplicar y revertir abonos desde FIN06. Para anular, revertir antes los abonos y enviar reason a POST /api/v1/general-expenses/{id}/void.
+
+Adjuntar por POST /api/v1/general-expenses/{id}/receipts con file multipart. GET /api/v1/general-expenses/{id}/receipts/{receiptId}/download solo entrega comprobantes READY con integridad verificada. Conservarlos tras anulación. La limpieza de archivos pendientes tras interrupción y la gestión documental ampliada quedan pendientes.
+
+### SIM-IOTER-01 · Primer corte
+
+Ejecutar node qa/fin08.mjs tras el corte de FIN03 con las variables de QA, MinIO y bucket ioter-taller-qa. Para probar exclusivamente el rechazo por almacenamiento fuera de servicio, iniciar la API con MinIO inaccesible y usar QA_STORAGE_OFFLINE=1. Esta modalidad no acredita carga ni descarga.
+
+En una fecha de operación, crear 8 clientes, 6 trabajadores y 10 proyectos de 80 000 sin IVA. Cobrar 15 veces 20 000 y comprar 30 veces 1 000. Diez compras van a tarjeta y veinte al banco. Disponer tres veces 1 000 de la línea al banco. Transferir 15 000 a caja. Pagar renta con 10 000 de banco y 15 000 de caja, revertir y repetir la liquidación ocho veces. Dejar pendiente la luz por 5 000 más 800 recuperables.
+
+| Control | Esperado MXN |
+|---|---:|
+| Banco desde apertura cero | 258 000 |
+| Caja | 0 |
+| Posición de tarjeta | −10 000 |
+| Posición de línea | −3 000 |
+| Saldo comercial de luz | 5 800 |
+| Por cobrar en los diez proyectos | 500 000 |
+| Costo directo por proyecto | 3 000 |
+
+El escenario no cubre devengo de nómina, recurrencia ni cierre mensual. Es una prueba de backend con datos sintéticos.

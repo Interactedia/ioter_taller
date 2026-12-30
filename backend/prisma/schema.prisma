@@ -28,6 +28,9 @@ enum Role {
 }
 
 model User {
+  generalCreated GeneralExpense[] @relation("GeneralCreator")
+  generalVoided GeneralExpense[] @relation("GeneralVoider")
+  receipts GeneralReceipt[]
   payablesCreated Payable[]
   treasuryOperations TreasuryOperation[]
   treasuryCuts TreasuryCutover[]
@@ -372,6 +375,7 @@ model TimeEntry {
 
 // U05: proveedores, categorias de gastos y gastos incurridos (ADR-04, DECISIONES-CIERRE INT-03/04).
 model ExpenseCategory {
+  generalExpenses GeneralExpense[]
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String    @unique @db.VarChar(200)
   active    Boolean   @default(true)
@@ -383,6 +387,7 @@ model ExpenseCategory {
 }
 
 model Supplier {
+  generalExpenses GeneralExpense[]
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String    @db.VarChar(200)
   contactName String?   @map("contact_name") @db.VarChar(200)
@@ -558,8 +563,10 @@ model TreasuryMovement {
 
 model Payable {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  expenseId String @unique @map("expense_id") @db.Uuid
-  expense Expense @relation(fields:[expenseId],references:[id],onDelete:Restrict)
+  expenseId String? @unique @map("expense_id") @db.Uuid
+  expense Expense? @relation(fields:[expenseId],references:[id],onDelete:Restrict)
+  generalExpenseId String? @unique @map("general_expense_id") @db.Uuid
+  generalExpense GeneralExpense? @relation(fields:[generalExpenseId], references:[id], onDelete:Restrict)
   dueDate DateTime @map("due_date") @db.Date
   createdBy String @map("created_by") @db.Uuid
   creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
@@ -580,4 +587,48 @@ model PaymentApplication {
 
   @@index([payableId])
   @@map("payment_applications")
+}
+
+model GeneralExpense {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  category ExpenseCategory @relation(fields:[categoryId], references:[id], onDelete:Restrict)
+  supplierId String? @map("supplier_id") @db.Uuid
+  supplier Supplier? @relation(fields:[supplierId], references:[id], onDelete:Restrict)
+  description String @db.VarChar(500)
+  reference String? @db.VarChar(200)
+  netAmount Decimal @map("net_amount") @db.Decimal(14,2)
+  taxAmount Decimal @map("tax_amount") @db.Decimal(14,2)
+  nonRecoverableTax Decimal @map("non_recoverable_tax") @db.Decimal(14,2)
+  incurredOn DateTime @map("incurred_on") @db.Date
+  clientRequestId String @unique @map("client_request_id") @db.Uuid
+  requestHash String @map("request_hash") @db.Char(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation("GeneralCreator",fields:[createdBy],references:[id],onDelete:Restrict)
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidedBy String? @map("voided_by") @db.Uuid
+  voider User? @relation("GeneralVoider",fields:[voidedBy],references:[id],onDelete:Restrict)
+  voidReason String? @map("void_reason") @db.VarChar(500)
+  payable Payable?
+  receipts GeneralReceipt[]
+  @@index([incurredOn,id])
+  @@map("general_expenses")
+}
+
+model GeneralReceipt {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  generalExpenseId String @map("general_expense_id") @db.Uuid
+  generalExpense GeneralExpense @relation(fields:[generalExpenseId],references:[id],onDelete:Restrict)
+  objectKey String @unique @map("object_key") @db.VarChar(255)
+  originalName String @map("original_name") @db.VarChar(255)
+  contentType String @map("content_type") @db.VarChar(100)
+  sizeBytes Int @map("size_bytes")
+  sha256 String @db.Char(64)
+  status String @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
+  @@index([generalExpenseId])
+  @@map("general_receipts")
 }
