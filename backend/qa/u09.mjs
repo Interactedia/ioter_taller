@@ -181,6 +181,26 @@ await check('Horas: A 80 min trabajador A (8000*80/480 no; tarifa 100/h -> 133.3
   assert.equal(responseB.status, 201, JSON.stringify(responseB.body));
 });
 
+for (const [role, token] of Object.entries({ ADMIN: admin, FINANCE: finance, SUPERVISOR: supervisor, VIEWER: viewer })) {
+  await check(`Serie por proyecto: visibilidad financiera de ${role}`, async () => {
+    const response = await api('GET', '/api/v1/dashboard/project-series', { token });
+    assert.equal(response.status, 200);
+    const item = response.body.items.find((p) => p.id === ctx.a.projectId);
+    assert.ok(item);
+    assert.equal(item.status, 'ACTIVE');
+    assert.equal(item.hours, '1.33');
+    const allowed = role === 'ADMIN' || role === 'FINANCE';
+    const expected = {
+      collected: '58000.00', receivable: '58000.00', saleAmount: '100000.00',
+      directCost: '22133.33', expenseCost: '22000.00', laborCost: '133.33',
+      projectedMarginAmount: '57866.67', projectedMarginPct: '57.87', estimateKnown: true,
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(item[key], allowed ? value : null, `${role}: ${key}`);
+    }
+  });
+}
+
 await check('Dashboard finance: agregacion consistente con financial-summary por proyecto', async () => {
   const summaryA = await api('GET', `/api/v1/projects/${ctx.a.projectId}/financial-summary`, { token: admin });
   const summaryB = await api('GET', `/api/v1/projects/${ctx.b.projectId}/financial-summary`, { token: admin });

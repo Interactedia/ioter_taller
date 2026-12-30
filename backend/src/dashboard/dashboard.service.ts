@@ -223,13 +223,13 @@ export class DashboardService {
    * Serie por proyecto para las graficas del dashboard (UX03). Extension aditiva:
    * mismas reglas de vigencia y costo que finance/financialSummary. Avance ponderado
    * excluyendo SKIPPED y partidas canceladas (ADR-07), calculado en SQL para evitar N+1.
-   * Campos monetarios (expenseCost, laborCost, margen) solo para ADMIN/FINANCE.
+   * Campos financieros solo para ADMIN/FINANCE.
    */
   async projectSeries(
     query: DashboardProjectSeriesQueryDto,
     role: Role,
   ): Promise<DashboardProjectSeriesDto> {
-    const financial = roleHasPermission(role, Permission.WorkerRatesRead);
+    const financial = roleHasPermission(role, Permission.DashboardFinanceRead);
     const statuses =
       query.status !== undefined && query.status.length > 0
         ? query.status
@@ -292,10 +292,10 @@ export class DashboardService {
         name: row.name,
         status: row.status,
         progressPct: row.progress_pct === null ? null : row.progress_pct.toFixed(2),
-        collected: row.collected.toFixed(2),
-        receivable: receivable?.toFixed(2) ?? null,
-        saleAmount: row.sale_amount.toFixed(2),
-        directCost: directCost.toFixed(2),
+        collected: financial ? row.collected.toFixed(2) : null,
+        receivable: financial && receivable !== null ? receivable.toFixed(2) : null,
+        saleAmount: financial ? row.sale_amount.toFixed(2) : null,
+        directCost: financial ? directCost.toFixed(2) : null,
         expenseCost: financial ? row.expense_cost.toFixed(2) : null,
         laborCost: financial ? row.labor_cost.toFixed(2) : null,
         hours: row.worked_minutes > 0n ? (Number(row.worked_minutes) / 60).toFixed(2) : null,
@@ -305,7 +305,7 @@ export class DashboardService {
           financial && projectedMargin !== null && !row.sale_amount.isZero()
             ? projectedMargin.dividedBy(row.sale_amount).times(100).toFixed(2)
             : null,
-        estimateKnown: row.remaining_cost_estimate !== null,
+        estimateKnown: financial ? row.remaining_cost_estimate !== null : null,
       };
     });
     return { items };
