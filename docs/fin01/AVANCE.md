@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN10
+# IOTER · Mapa de avance financiero · 30 de diciembre de 2026
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -14,8 +14,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN07 | Integración de gastos de proyecto | Integrado · PR #8 |
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
-| FIN10 | Consulta financiera, comprobantes de abonos y conciliación | En revisión |
-| FIN11–12 | Financiamientos y socios | Pendiente |
+| FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
+| FIN11 | Financiamientos | En análisis · alcance pendiente de aprobación |
+| FIN12 | Movimientos de socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -129,3 +130,19 @@ Desde backend, verificar primero la base y el bucket de destino. Ejecutar `npm r
 Añadir `--apply` tras revisar el diagnóstico. Un PENDING con objeto íntegro pasa a READY. Si el objeto falta, pasa a FAILED. Un tamaño o hash distinto mantiene el archivo pendiente y reporta el identificador para revisión. Un objeto residual FAILED se elimina de MinIO conservando el registro. Los archivos READY no se modifican. Revisar la salida y repetir el diagnóstico. Ante inconsistencias o errores la herramienta termina con código distinto de cero.
 
 Para probar, compilar el backend y ejecutar `node qa/fin10.mjs` con PostgreSQL y MinIO locales exclusivos de QA, Swagger y las variables de usuarios de FIN08. La prueba crea sus propios datos y altera solo un comprobante de prueba para reproducir fallos de carga.
+
+### Cierre de FIN10
+
+El [PR #11](https://github.com/Interactedia/ioter_taller/pull/11) se integró en `main` con el commit `c471638d`. En QA aislada pasaron Prisma validate, typecheck, build, FIN02–FIN10, U09 y SIM-IOTER-01. También se verificaron los límites de fecha de Mérida y el rechazo de cargas con MinIO fuera de servicio. Queda pendiente ensayar la migración con una copia del histórico antes del despliegue.
+
+## FIN11 · Financiamientos
+
+Rama `feat/fin11-financing` creada desde `c471638d`. Análisis iniciado, sin implementación. FIN04 ya registra disposiciones y abonos. Según ADR-14, el pago de capital reduce la deuda y los intereses se registran por separado como gasto financiero. Evitar duplicar movimientos al vincular un financiamiento.
+
+### Decisiones pendientes del propietario
+
+- ¿Qué préstamos deben incluirse además de tarjetas y líneas de crédito?
+- ¿Se capturan intereses del estado de cuenta o se calculan automáticamente?
+- ¿Se controlan corte, vencimiento, pago mínimo y pago para no generar intereses?
+- ¿Se incluyen compras a meses sin intereses?
+- ¿Los intereses se asignan a gastos generales, a proyectos o a ambos según el caso?
