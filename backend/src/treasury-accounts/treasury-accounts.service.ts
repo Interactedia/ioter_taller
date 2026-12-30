@@ -74,6 +74,13 @@ export class TreasuryAccountsService {
       await tx.$queryRaw`SELECT id FROM treasury_accounts WHERE id = ${id}::uuid FOR UPDATE`;
       const row = requireAccount(await tx.treasuryAccount.findUnique({ where: { id } }));
       if (row.archivedAt) throw AppException.conflict('TREASURY_ACCOUNT_ARCHIVED', 'La cuenta está archivada.');
+      if (archive || dto.creditLimit !== undefined) {
+        const total = await tx.treasuryMovement.aggregate({ where: { accountId: id }, _sum: { amount: true } });
+        const balance = total._sum.amount;
+        if (balance && (archive ? !balance.isZero() : balance.negated().gt(dto.creditLimit!))) {
+          throw AppException.conflict("TREASURY_BALANCE_CONFLICT", "El saldo impide este cambio.");
+        }
+      }
       const data = archive ? { archivedAt: new Date() } : {
         name: dto.name,
         creditLimit: dto.creditLimit === undefined ? undefined : checkedLimit(row.type, dto.creditLimit),
