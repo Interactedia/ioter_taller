@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN05
+# IOTER · Mapa de avance al presentar FIN06
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -9,8 +9,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN02 | Catálogo de cuentas y auditoría | Integrado · PR #3 |
 | FIN03 | Apertura, historial, saldos y tarjetas con saldo a favor | Integrado · PR #4 |
 | FIN04 | Transferencias, disposiciones, pagos y reversiones | Integrado · PR #5 |
-| FIN05 | Cobros de proyectos vinculados a cuentas | En revisión |
-| FIN06–09 | Obligaciones, parcialidades, gastos de proyecto, generales y recurrentes | Pendiente |
+| FIN05 | Cobros de proyectos vinculados a cuentas | Integrado · PR #6 |
+| FIN06 | Obligaciones y pagos parciales | En revisión |
+| FIN07–09 | Gastos de proyecto, generales y recurrentes | Pendiente |
 | FIN10–12 | Documentos, financiamientos y socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
@@ -29,3 +30,13 @@ POST /api/v1/projects/{projectId}/payments acepta treasuryAccountId (UUID). Ante
 Payment sigue determinando el saldo del proyecto. La respuesta incluye treasuryOperationId, nulo para cobros sin vínculo. La anulación de un cobro vinculado solo se permite por POST /api/v1/payments/{id}/void con motivo. Compensa la entrada en la fecha operativa de anulación en Mérida. Si no hay fondos o la cuenta está archivada, se rechaza toda la operación. Los cobros históricos sin vínculo no generan movimientos al anularse. Conciliar diferencias de apertura por separado.
 
 No activar el corte en producción hasta contar con el selector de cuenta en el frontend y la integración de gastos. Evitar capturar un cobro también como movimiento manual. Ejecutar qa/fin05.mjs después de FIN02–04 en QA aislado con las mismas variables y fecha de corte de las pruebas.
+
+## FIN06 · Obligaciones y aplicaciones de pago
+
+ADMIN y FINANCE pueden incorporar explícitamente un gasto pendiente mediante POST /api/v1/payables con expenseId y dueDate. GET /api/v1/payables lista obligaciones por vencimiento. GET /api/v1/payables/{id} entrega el detalle. El importe exigible es neto más impuesto total. El costo del proyecto continúa usando solo impuestos no recuperables.
+
+POST /api/v1/payables/{id}/payments recibe accountId, amount positivo en texto, occurredOn, clientRequestId y reason. Cada solicitud aplica un desembolso a una obligación. POST /api/v1/payables/{id}/payments/{applicationId}/reverse recibe occurredOn, reason y una clave clientRequestId nueva. Reintentar la misma solicitud devuelve la posición actual sin repetir el movimiento. La reversión requiere una cuenta activa y conserva el historial.
+
+El estado PENDING, PARTIAL o PAID y el indicador independiente overdue se calculan al consultar. Si hay saldo pendiente, paidOn queda vacío. No marcar como pagado por la ruta anterior un gasto incorporado. Para anularlo se deben revertir sus pagos vigentes. Las obligaciones de gastos anulados salen de la cartera activa.
+
+FIN07 cubrirá la integración del alta de gastos y la transición del flujo anterior. El frontend financiero y las obligaciones sin proyecto siguen pendientes. Para probar, ejecutar qa/fin06.mjs después de FIN05 en QA aislado con las mismas variables.

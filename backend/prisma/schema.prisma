@@ -28,6 +28,7 @@ enum Role {
 }
 
 model User {
+  payablesCreated Payable[]
   treasuryOperations TreasuryOperation[]
   treasuryCuts TreasuryCutover[]
   treasuryAccountEvents TreasuryAccountEvent[]
@@ -397,6 +398,7 @@ model Supplier {
 }
 
 model Expense {
+  payable Payable?
   id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId          String          @map("project_id") @db.Uuid
   itemId             String?         @map("item_id") @db.Uuid
@@ -522,6 +524,7 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  application PaymentApplication?
   payment Payment?
   reversalOfId String? @unique @db.Uuid @map("reversal_of_id")
   original TreasuryOperation? @relation("Reversal", fields:[reversalOfId], references:[id], onDelete:Restrict)
@@ -551,4 +554,30 @@ model TreasuryMovement {
   @@unique([operationId, accountId])
   @@index([accountId])
   @@map("treasury_movements")
+}
+
+model Payable {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId String @unique @map("expense_id") @db.Uuid
+  expense Expense @relation(fields:[expenseId],references:[id],onDelete:Restrict)
+  dueDate DateTime @map("due_date") @db.Date
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  applications PaymentApplication[]
+
+  @@index([dueDate,id])
+  @@map("payables")
+}
+
+model PaymentApplication {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payableId String @map("payable_id") @db.Uuid
+  payable Payable @relation(fields:[payableId],references:[id],onDelete:Restrict)
+  operationId String @unique @map("operation_id") @db.Uuid
+  operation TreasuryOperation @relation(fields:[operationId],references:[id],onDelete:Restrict)
+  amount Decimal @db.Decimal(14,2)
+
+  @@index([payableId])
+  @@map("payment_applications")
 }

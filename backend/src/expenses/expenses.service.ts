@@ -260,6 +260,9 @@ export class ExpensesService {
         );
       }
 
+      if (await tx.payable.findUnique({ where: { expenseId: id } })) {
+        throw AppException.conflict("EXPENSE_HAS_PAYABLE", "Gestiona este gasto desde cuentas por pagar.");
+      }
       const updated = await tx.expense.update({
         where: { id },
         data: {
@@ -302,6 +305,9 @@ export class ExpensesService {
       }
       if (expense.voidedAt) {
         throw AppException.conflict('EXPENSE_ALREADY_VOIDED', 'El gasto ya esta anulado');
+      }
+      if (await tx.paymentApplication.findFirst({ where: { payable: { expenseId: id }, operation: { reversal: null } } })) {
+        throw AppException.conflict("EXPENSE_HAS_PAYMENTS", "Revierte los abonos vigentes antes de anular el gasto.");
       }
       const updated = await tx.expense.update({
         where: { id },

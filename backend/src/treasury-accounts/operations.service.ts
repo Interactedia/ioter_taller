@@ -50,6 +50,9 @@ export class OperationsService {
           where: { id: reversalOfId }, include,
         }) : null;
         if (reversalOfId && !original) throw AppException.notFound();
+        if (original && await tx.paymentApplication.findUnique({ where: { operationId: original.id } })) {
+          throw AppException.conflict("USE_PAYABLE_REVERSAL", "Revierte el abono desde cuentas por pagar.");
+        }
         if (original && await tx.payment.findUnique({ where: { treasuryOperationId: original.id }, select: { id: true } })) {
           throw AppException.conflict("USE_PAYMENT_VOID", "Anula el cobro desde el proyecto.");
         }
