@@ -1,10 +1,12 @@
 # ADR-15 — Acceso y trazabilidad financiera
 
-**Versión:** 0.1.0  
-**Estado:** PROPUESTO  
+**Versión:** 1.0.0  
+**Estado:** APROBADO  
 **Dependencias para cierre:** 03, 08, 14.
 
-Conservar los cuatro roles de ADR-03. Propuesta inicial sujeta a ratificación. El rol de una persona se asigna de manera explícita.
+**Dependencias ratificadas:** ADR-03@1.1.0, ADR-08@1.1.0, ADR-14@1.0.0.
+
+Conservar los cuatro roles de ADR-03. El rol de una persona se asigna de manera explícita.
 
 | Permiso nuevo | ADMIN | FINANCE | SUPERVISOR | VIEWER |
 |---|---|---|---|---|
@@ -13,7 +15,7 @@ Conservar los cuatro roles de ADR-03. Propuesta inicial sujeta a ratificación. 
 | treasury:opening:write | Sí | — | — | — |
 | treasury:movements:read | Sí | Sí | — | — |
 | treasury:movements:write | Sí | Sí | — | — |
-| treasury:movements:reverse | Sí | — | — | — |
+| treasury:movements:reverse | Sí | Sí | — | — |
 | payables:read y payables:write | Sí | Sí | — | — |
 | payroll:read y payroll:write | Sí | — | — | — |
 | shareholder:read y shareholder:write | Sí | — | — | — |
@@ -22,8 +24,9 @@ Conservar los cuatro roles de ADR-03. Propuesta inicial sujeta a ratificación. 
 
 - Declarar permiso explícito en cada ruta privada. El guard actual deja pasar handlers sin metadatos de permiso. Verificar cada acción en el servicio cuando haya más de un origen. Usar las mismas claves en la interfaz y aislar la caché por usuario.
 - Mantener la captura de gastos propios de proyecto del supervisor según ADR-03. No permitirle elegir cuentas, marcar pagos ni consultar saldos mediante esa vía. Revisar la compatibilidad del formulario antes de activar FIN07.
-- FINANCE conserva los permisos operativos vigentes. Si anular un cobro o gasto implica una reversión restringida, rechazar la operación completa sin cambiar el original. Definir antes de FIN05 si se delega esa reversión ligada al origen.
-- Para conciliar, FINANCE puede ver en tesorería el total y fecha de una salida restringida con descripción neutra. Mantener privados beneficiarios individuales, desglose, referencias, enlaces y documentos de nómina y socios. Los saldos y cantidades pueden permitir inferencias. Ratificar esta visibilidad antes de activar el módulo.
+- ADMIN y FINANCE pueden anular movimientos de tesorería mediante reversión. Exigir motivo no vacío tras recortar espacios. Registrar actor, instante UTC, motivo, original y operación compensatoria en una sola transacción. Si falla la auditoría, revertir todo. Una única reversión por original, incluso con concurrencia.
+- La reversión exige también permiso sobre el origen. Solo ADMIN puede consultar o modificar nómina y movimientos de socios. FINANCE no recibe sus registros individuales, comprobantes ni referencias. Los saldos globales incluyen todos los movimientos. Las diferencias pueden permitir inferencias.
+- Si se requiere reabrir un proyecto o el actor carece de permiso sobre el origen, rechazar la operación completa. Probar ambas autorizaciones, motivo ausente, fallo de auditoría y reintento concurrente.
 - Aplicar restricciones en backend a detalle, listados, búsquedas, agregados, exportaciones, documentos, errores y respuestas de reintento. La vista operativa de project-series conserva la protección de FIN00-R01.
 
 ## Evidencia

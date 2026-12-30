@@ -1,8 +1,10 @@
 # ADR-14 — Tesorería, obligaciones y corte
 
-**Versión:** 0.1.0  
-**Estado:** PROPUESTO  
+**Versión:** 1.0.0  
+**Estado:** APROBADO  
 **Dependencias para cierre:** 02, 04, 05, 06, 07.
+
+**Dependencias ratificadas:** ADR-02@1.0.0, ADR-04@1.0.0, ADR-05@1.0.0, ADR-06@1.2.0, ADR-07@1.2.0.
 
 ## Decisión
 
@@ -18,7 +20,9 @@ Separar el hecho operativo del movimiento de dinero. Una captura origina ambos r
 
 Nunca sumar Payment y su entrada de tesorería como dos cobros. Las horas asignan costos y no mueven efectivo. Devengar nómina genera una obligación. Pagarla reduce esa obligación y la liquidez. Ejemplo con nómina de 150 000 y asignación de 120 000 al mismo periodo y personal, el costo laboral total es 150 000 y la diferencia es 30 000. Si la asignación supera el devengo, conservar la diferencia con signo y señalarla para revisión.
 
-## Modelo propuesto
+Las operaciones que dejarían BANK o CASH en negativo se rechazan por completo, incluidas aperturas y reversiones. Comprobar el saldo bajo bloqueo, también en fechas intermedias ante movimientos retroactivos.
+
+## Modelo
 
 - TreasuryAccount identifica la cuenta, tipo, moneda, límite cuando corresponda y estado. BANK y CASH son activos. CARD y CREDIT_LINE representan deuda. El crédito disponible se muestra aparte de la liquidez.
 - TreasuryOperation agrupa fecha operativa, tipo, motivo, actor, instante UTC, clientRequestId único y huella normalizada versionada. TreasuryMovement contiene operación, cuenta y variación firmada distinta de cero. FK restrictivas, sin borrado ni edición de movimientos confirmados. Importes Decimal(14,2), entrada y salida JSON como texto decimal. Agregaciones sin truncar a la precisión de una sola línea.

@@ -1,6 +1,6 @@
 # FIN02 — Catálogo de cuentas de tesorería
 
-**Propuesta para la siguiente unidad.** Backend NestJS, Prisma, PostgreSQL 16 y Swagger. Iniciar tras ratificar FIN01 y sus dependencias. Sin movimientos, saldos, carga de históricos, frontend ni acceso a producción.
+Backend NestJS, Prisma, PostgreSQL 16 y Swagger. Sin movimientos, saldos, carga de históricos, frontend ni acceso a producción.
 
 ## Modelo y API
 
