@@ -132,32 +132,28 @@ export class DashboardProjectSeriesItemDto {
   status: ProjectStatus;
   @ApiProperty({ description: 'Avance ponderado 0-100 (etapas SKIPPED y partidas canceladas excluidas); null si sin partidas.', nullable: true, example: '45.50' })
   progressPct: string | null;
-  @ApiProperty({ description: 'Cobros vigentes (no anulados).', example: '50000.00' })
-  collected: string;
-  @ApiProperty({ description: 'Saldo pendiente: total contratado (venta neta + IVA) - cobros vigentes; null si sin contrato y sin cobros.', nullable: true })
+  @ApiProperty({ type: String, nullable: true, description: 'Cobros vigentes (no anulados).', example: '50000.00' })
+  collected: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Saldo pendiente: total contratado (venta neta + IVA) - cobros vigentes; null si sin contrato y sin cobros.' })
   receivable: string | null;
-  @ApiProperty({ description: 'Venta neta contratada.', example: '100000.00' })
-  saleAmount: string;
-  @ApiProperty({ description: 'Costo directo actual: gastos vigentes neto+IVA no recuperable + laboral.', example: '35000.00' })
-  directCost: string;
-  @ApiProperty({ description: 'Gastos vigentes (neto + IVA no recuperable); solo ADMIN y FINANCE.', example: '27000.00' })
+  @ApiProperty({ type: String, nullable: true, description: 'Venta neta contratada.', example: '100000.00' })
+  saleAmount: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Costo directo actual: gastos vigentes neto+IVA no recuperable + laboral.', example: '35000.00' })
+  directCost: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Gastos vigentes (neto + IVA no recuperable); solo ADMIN y FINANCE.', example: '27000.00' })
   expenseCost: string | null;
-  @ApiProperty({ description: 'Costo laboral historico vigente; solo ADMIN y FINANCE; null para otros roles.', nullable: true })
+  @ApiProperty({ type: String, nullable: true, description: 'Costo laboral historico vigente; solo ADMIN y FINANCE; null para otros roles.' })
   laborCost: string | null;
   @ApiProperty({ description: 'Horas vigentes del proyecto (2 decimales); null si no hay registros.', nullable: true, example: '40.00' })
   hours: string | null;
-  @ApiProperty({
-    nullable: true,
-    description: 'Utilidad proyectada: venta neta - (costo directo + estimacion restante); null si falta estimacion o para roles sin costo.',
+  @ApiProperty({ type: String, nullable: true, description: 'Utilidad proyectada: venta neta - (costo directo + estimacion restante); null si falta estimacion o para roles sin costo.',
   })
   projectedMarginAmount: string | null;
-  @ApiProperty({
-    nullable: true,
-    description: 'Margen proyectado como porcentaje de venta neta; null si falta estimacion o venta neta es 0.',
+  @ApiProperty({ type: String, nullable: true, description: 'Margen proyectado como porcentaje de venta neta; null si falta estimacion o venta neta es 0.',
   })
   projectedMarginPct: string | null;
-  @ApiProperty({ description: 'Proyeccion conocida: true solo si existe estimacion de costo restante.', example: true })
-  estimateKnown: boolean;
+  @ApiProperty({ type: Boolean, nullable: true, description: 'Proyeccion conocida: true solo si existe estimacion de costo restante.', example: true })
+  estimateKnown: boolean | null;
 }
 
 export class DashboardProjectSeriesDto {

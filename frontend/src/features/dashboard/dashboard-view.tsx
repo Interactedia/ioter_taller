@@ -253,7 +253,7 @@ function ChartsSection({
     .filter((p) => p.progressPct !== null)
     .map((p) => ({ name: label(p), avance: Number(p.progressPct) }));
   const cobradoData = items
-    .filter((p) => Number(p.saleAmount) > 0 || Number(p.collected) > 0)
+    .filter((p) => canSeeCost && (Number(p.saleAmount) > 0 || Number(p.collected) > 0))
     .map((p) => ({
       name: label(p),
       Cobrado: Number(p.collected),
@@ -284,7 +284,7 @@ function ChartsSection({
   return (
     <Panel
       title="Gráficas por proyecto"
-      description="Avance, cobranza, costos y horas del portafolio operativo."
+      description={canSeeCost ? "Avance, cobranza, costos y horas del portafolio operativo." : "Avance y horas del portafolio operativo."}
       data-testid="dashboard-charts"
     >
       {query.isPending && <Spinner label="Cargando series por proyecto…" />}
@@ -315,26 +315,28 @@ function ChartsSection({
           </div>
 
           {/* Cobrado vs pendiente (sobre total contratado con IVA) */}
-          <div>
-            <p className="text-muted-foreground mb-1 text-[12px] font-semibold">Cobrado frente a pendiente (MXN)</p>
-            {cobradoData.length === 0 ? (
-              <EmptyChart message="Sin contratación ni cobros registrados." />
-            ) : (
-              <div className="h-[240px] w-full" data-testid="dash-chart-collected">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cobradoData} layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" horizontal={false} />
-                    <XAxis type="number" tick={CHART_AXIS} tickFormatter={compactMoney} />
-                    <YAxis type="category" dataKey="name" width={140} tick={CHART_AXIS} tickLine={false} />
-                    <Tooltip formatter={moneyTooltip()} />
-                    <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Cobrado" stackId="c" fill={SUCCESS} maxBarSize={18} />
-                    <Bar dataKey="Pendiente" stackId="c" fill={WARNING} radius={[0, 3, 3, 0]} maxBarSize={18} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+          {canSeeCost && (
+            <div>
+              <p className="text-muted-foreground mb-1 text-[12px] font-semibold">Cobrado frente a pendiente (MXN)</p>
+              {cobradoData.length === 0 ? (
+                <EmptyChart message="Sin contratación ni cobros registrados." />
+              ) : (
+                <div className="h-[240px] w-full" data-testid="dash-chart-collected">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={cobradoData} layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" horizontal={false} />
+                      <XAxis type="number" tick={CHART_AXIS} tickFormatter={compactMoney} />
+                      <YAxis type="category" dataKey="name" width={140} tick={CHART_AXIS} tickLine={false} />
+                      <Tooltip formatter={moneyTooltip()} />
+                      <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="Cobrado" stackId="c" fill={SUCCESS} maxBarSize={18} />
+                      <Bar dataKey="Pendiente" stackId="c" fill={WARNING} radius={[0, 3, 3, 0]} maxBarSize={18} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Venta neta vs costo directo — solo ADMIN/FINANCE */}
           {canSeeCost && (
@@ -492,7 +494,7 @@ function WorkforceSection({ query, canSeeCost }: { query: ReturnType<typeof useD
 
 export function DashboardView({ user }: { user: MeUser }) {
   const operations = useDashboardOperations(user.id);
-  const canSeeFinance = roleHasPermission(user.role, "payments:read");
+  const canSeeFinance = roleHasPermission(user.role, "dashboard:finance");
   const canSeeCost = roleHasPermission(user.role, "worker-rates:read");
   const finance = useDashboardFinance(user.id, canSeeFinance);
   const workforce = useDashboardWorkforce(user.id);
@@ -504,7 +506,7 @@ export function DashboardView({ user }: { user: MeUser }) {
         <OperationsSection query={operations} />
         <WorkforceSection query={workforce} canSeeCost={canSeeCost} />
       </div>
-      <ChartsSection query={projectSeries} canSeeCost={canSeeCost} />
+      <ChartsSection query={projectSeries} canSeeCost={canSeeFinance} />
       {canSeeFinance && <FinanceSection query={finance} />}
     </div>
   );

@@ -2195,40 +2195,40 @@ export interface components {
              * @description Cobros vigentes (no anulados).
              * @example 50000.00
              */
-            collected: string;
+            collected: string | null;
             /** @description Saldo pendiente: total contratado (venta neta + IVA) - cobros vigentes; null si sin contrato y sin cobros. */
-            receivable: Record<string, never> | null;
+            receivable: string | null;
             /**
              * @description Venta neta contratada.
              * @example 100000.00
              */
-            saleAmount: string;
+            saleAmount: string | null;
             /**
              * @description Costo directo actual: gastos vigentes neto+IVA no recuperable + laboral.
              * @example 35000.00
              */
-            directCost: string;
+            directCost: string | null;
             /**
              * @description Gastos vigentes (neto + IVA no recuperable); solo ADMIN y FINANCE.
              * @example 27000.00
              */
-            expenseCost: Record<string, never>;
+            expenseCost: string | null;
             /** @description Costo laboral historico vigente; solo ADMIN y FINANCE; null para otros roles. */
-            laborCost: Record<string, never> | null;
+            laborCost: string | null;
             /**
              * @description Horas vigentes del proyecto (2 decimales); null si no hay registros.
              * @example 40.00
              */
             hours: Record<string, never> | null;
             /** @description Utilidad proyectada: venta neta - (costo directo + estimacion restante); null si falta estimacion o para roles sin costo. */
-            projectedMarginAmount: Record<string, never> | null;
+            projectedMarginAmount: string | null;
             /** @description Margen proyectado como porcentaje de venta neta; null si falta estimacion o venta neta es 0. */
-            projectedMarginPct: Record<string, never> | null;
+            projectedMarginPct: string | null;
             /**
              * @description Proyeccion conocida: true solo si existe estimacion de costo restante.
              * @example true
              */
-            estimateKnown: boolean;
+            estimateKnown: boolean | null;
         };
         DashboardProjectSeriesDto: {
             items: components["schemas"]["DashboardProjectSeriesItemDto"][];
