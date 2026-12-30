@@ -1,0 +1,47 @@
+name: FIN08 MinIO QA
+on:
+  push:
+    branches: [qa/fin08-minio-check]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          set -euo pipefail
+          npm ci --no-audit
+          curl -fsSL --retry 2 https://conda.anaconda.org/conda-forge/linux-64/minio-server-2025.10.15.17.29.55-ha770c72_1.conda -o /tmp/m.zip
+          echo "4de06c59e37080837f9c6c3b40f1eac87c4b8dbf2f693b453de721bbe3354b72  /tmp/m.zip" | sha256sum -c -
+          unzip -p /tmp/m.zip 'pkg-*.tar.zst' | tar --zstd -xf - -C /tmp bin/minio
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          initdb -D /tmp/pgqa -U qa -A trust
+          pg_ctl -D /tmp/pgqa -o "-h 127.0.0.1 -p 55432 -k /tmp" -l /tmp/pglog start
+          createdb -h 127.0.0.1 -U qa -p 55432 ioter_taller_qa
+          export DATABASE_URL=postgresql://qa@127.0.0.1:55432/ioter_taller_qa PORT=3311 QA_ENV=qa TZ=America/Merida
+          export MINIO_ACCESS_KEY=$(openssl rand -hex 10) MINIO_SECRET_KEY=$(openssl rand -hex 24) MINIO_BUCKET=ioter-taller-qa
+          export MINIO_ROOT_USER=$MINIO_ACCESS_KEY MINIO_ROOT_PASSWORD=$MINIO_SECRET_KEY
+          /tmp/bin/minio server --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 /tmp/objects >/tmp/minlog 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:9000/minio/health/live
+          npx prisma migrate deploy
+          npx prisma generate
+          npm run typecheck
+          npm run build
+          for r in ADMIN FINANCE SUPERVISOR VIEWER; do export QA_${r}_PASSWORD=$(openssl rand -hex 15); done
+          node <<'JS'
+          const db=new(require('@prisma/client').PrismaClient)();
+          (async()=>{for(let role of ['ADMIN','FINANCE','SUPERVISOR','VIEWER'])await db.user.create({data:{name:role,email:role.toLowerCase()+'@ioter.mx',role,passwordHash:await require('argon2').hash(process.env['QA_'+role+'_PASSWORD'])}});await db.$disconnect()})()
+          JS
+          node dist/main.js >/tmp/api 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3311/api/v1/health/live
+          for unit in fin02 fin03 fin04 fin05 fin06 fin07 fin08; do node qa/$unit.mjs; done
