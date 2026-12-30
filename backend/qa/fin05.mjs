@@ -75,6 +75,26 @@ try {
   await call(payments,{...payload,treasuryAccountId:card},409);
   await call(payments,{...payload,paidOn:'2000-01-01'},409);
   await check('0.00','116000.00','0.00');
+  const portfolio='receivables?customerId='+customer.id;
+  const report=async(extra='')=>call(portfolio+extra,undefined,200);
+  const term='receivables/'+project.id+'/terms';
+  const terms=(revision,dueDate)=>({revision,dueDate,reason:'QA FIN15'});
+  for(const role of [null,'VIEWER','SUPERVISOR']){
+    await call(portfolio,undefined,role?403:401,role);
+    await call(term,terms(0,day),role?403:401,role);
+  }
+  assert.equal((await report()).undated,'116000.00');
+  await call(term,terms(0,day),201,'ADMIN');
+  assert.equal((await report()).overdue,'0.00');
+  await call(term,terms(0,null),409);
+  const ago=n=>new Date(Date.parse(day)-86400000*n).toISOString().slice(0,10);
+  let revision=1;
+  for(const [n,bucket] of [[1,'D1_30'],[30,'D1_30'],[31,'D31_60'],[60,'D31_60'],[61,'D61_90'],[90,'D61_90'],[91,'D91_PLUS']]){
+    await call(term,terms(revision++,ago(n)));
+    const row=await report('&bucket='+bucket);
+    assert.equal(row.items[0].daysOverdue,n);
+    assert.equal(row.overdue,'116000.00');
+  }
   const pair = await Promise.all([1,2].map(() => request('FINANCE','POST','/api/v1/'+payments,payload)));
   assert.deepEqual(pair.map(p=>p.status).sort(),[200,201]);
   const payment = pair[0].value;
@@ -85,6 +105,7 @@ try {
   await check('58000.00','58000.00','58000.00');
   const reverse = 'treasury/operations/'+payment.treasuryOperationId+'/reverse';
   await call(reverse,{clientRequestId:randomUUID(),reason:'QA',occurredOn:day},409);
+  assert.equal((await report()).outstanding,'58000.00');
   const cancel = 'payments/'+payment.id+'/void';
   const adjust = amount => call(movements,{amount,clientRequestId:randomUUID(),reason:'QA',occurredOn:day});
   await adjust('-1');
@@ -96,7 +117,15 @@ try {
   await call(payments,payload,200);
   await check('0.00','116000.00','0.00');
   assert.equal(await db.treasuryOperation.count({where:{reversalOfId:payment.treasuryOperationId}}),1);
+  assert.equal((await report()).overdue,'116000.00');
+  await call(term,terms(revision++,null));
+  assert.equal((await report()).undated,'116000.00');
+  await call(payments,{...payload,clientRequestId:randomUUID(),amount:'116000'});
+  assert.equal((await report()).total,0);
+  await call(term,terms(revision,day),409);
+  console.log('FIN15 PASS aging, permissions, stale revision, partial payment, void and settlement');
   console.log('FIN05 PASS: account, project summary, atomic rollback, idempotency and void race');
 } finally {
   await db.$disconnect();
 }
+

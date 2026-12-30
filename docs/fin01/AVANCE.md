@@ -19,7 +19,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN12 | Movimientos de socios | Integrado · PR #13 |
 | FIN13 | Nómina administrativa | Integrado · PR #14 |
 | FIN14 | Comparación de nómina y horas por proyecto | En revisión |
-| FIN15–17 | Cartera, mantenimiento recurrente e IVA | Pendiente |
+| FIN15 | Cartera y cuentas por cobrar | En revisión |
+| FIN16–17 | Mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
@@ -224,3 +225,13 @@ El porcentaje de asignación divide el costo de las horas registradas entre la n
 Si el rango corta un periodo de nómina, ampliar las fechas para incluirlo completo. Si existen horas sin nómina, revisar uncoveredMinutes. En ambos casos el porcentaje y la diferencia quedan en null. También se señalan los trabajadores con nómina sin horas. No se modifican costos de proyectos ni se crean movimientos de tesorería.
 
 Pruebas de FIN14 en node qa/fin13.mjs junto con los escenarios de nómina. No requiere migración adicional.
+
+## FIN15 · Cartera y cuentas por cobrar
+
+ADMIN y FINANCE consultan GET /api/v1/receivables. Incluye proyectos ACTIVE, ON_HOLD y DELIVERED con saldo positivo. Se calcula venta más impuesto menos cobros vigentes. El saldo contractual no implica que todo el importe sea exigible hoy. Las anulaciones reponen saldo y las liquidaciones salen del reporte. Los movimientos se registran exclusivamente en FIN05.
+
+Filtros customerId y bucket, con page y limit. outstanding, overdue y undated suman todo el conjunto filtrado. El día de vencimiento sigue vigente en Mérida. Los grupos son UNDATED, CURRENT, D1_30, D31_60, D61_90 y D91_PLUS. La fecha de entrega no determina vencimiento.
+
+POST /api/v1/receivables/{projectId}/terms registra una fecha para el saldo completo del proyecto. Enviar dueDate en AAAA-MM-DD o null para retirarla, reason y la revision devuelta por el reporte (0 al inicio). Se conserva cada revisión con actor y fecha. Ante TERM_CHANGED volver a consultar. Sin calendario de parcialidades ni avisos automáticos. No crea cobros ni movimientos.
+
+QA aislada con node qa/fin05.mjs después de FIN03. Incluye antigüedad, permisos, revisión obsoleta, abono, anulación y liquidación.
