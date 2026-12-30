@@ -92,6 +92,13 @@ try {
   await request('ADMIN','PATCH',card,{creditLimit:'899'},409);
   await post(card,input('400'),201);
   assert.equal((await history(card)).balance,'-500.00');
+  await post(card,input('750'),201);
+  assert.equal((await history(card)).balance,'250.00');
+  await post(card,input('-1250.01'),409);
+  await post(card,input('-1250'),201);
+  const line = await create('CREDIT_LINE','1000');
+  await post(line,input('0'),201,'opening');
+  await post(line,input('0.01'),409);
   console.log('FIN03 PASS: roles, cutover, zero, idempotency, backdating, race, credit, history');
 } finally {
   await db.$disconnect();

@@ -89,7 +89,7 @@ export class MovementsService {
             SELECT d, SUM(SUM(delta)) OVER (ORDER BY d) AS balance FROM entries GROUP BY d
           ) SELECT MIN(balance) AS low, MAX(balance) AS high FROM positions WHERE d >= ${dto.occurredOn}::date`;
         const credit = account.creditLimit;
-        if (credit ? bounds.low.lt(credit.negated()) || bounds.high.gt(0) : bounds.low.lt(0)) {
+        if (credit ? bounds.low.lt(credit.negated()) || (account.type === 'CREDIT_LINE' && bounds.high.gt(0)) : bounds.low.lt(0)) {
           throw AppException.conflict('ACCOUNT_LIMIT_EXCEEDED', 'El movimiento excede el saldo o límite permitido.');
         }
         return view(await tx.treasuryOperation.create({
