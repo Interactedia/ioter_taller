@@ -5,7 +5,7 @@ import { Permission as P } from '../common/roles';
 import { RequirePermissions } from '../common/decorators';
 import { ReverseInput } from './operations.dto';
 import { ArchiveAccountDto } from './treasury-accounts.dto';
-import { Accrue, PayrollPayment, PayrollQuery } from './payroll.dto';
+import { Accrue, PayrollPayment, PayrollQuery, ProductivityQuery } from './payroll.dto';
 import { PayrollService } from './payroll.service';
 @ApiBearerAuth()
 @ApiTags('payroll')
@@ -18,6 +18,16 @@ export class PayrollController {
   @ApiOkResponse({ description: 'Nómina paginada con importe devengado, pagado y pendiente por trabajador' })
   list(@Query() q: PayrollQuery) {
     return this.service.list(q);
+  }
+  @Get('productivity')
+  @RequirePermissions(P.PayrollRead)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({
+    description:
+      'Horas por proyecto, nómina devengada y cobertura por trabajador. Porcentaje nulo si el periodo no es comparable.',
+  })
+  productivity(@Query() q: ProductivityQuery) {
+    return this.service.productivity(q);
   }
   @Get(':id')
   @RequirePermissions(P.PayrollRead)

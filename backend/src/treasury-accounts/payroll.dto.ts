@@ -27,3 +27,13 @@ export class PayrollPayment extends ReverseInput {
   @ApiProperty() @IsUUID() accountId: string;
   @ApiProperty({ example: '2500.00' }) @Matches(/^\d{1,12}(\.\d{1,2})?$/) amount: string;
 }
+export class ProductivityQuery extends PayrollQuery {
+  @ApiProperty({ format: 'date' })
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  from: string;
+  @ApiProperty({ format: 'date' })
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  to: string;
+}
