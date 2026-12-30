@@ -18,6 +18,7 @@ export class MovementInput extends ArchiveAccountDto {
 }
 
 export class MovementView {
+  @ApiProperty({ type: String, nullable: true }) reversalOfId: string | null;
   @ApiProperty() id: string;
   @ApiProperty() accountId: string;
   @ApiProperty() actorId: string;

@@ -520,6 +520,9 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  reversalOfId String? @unique @db.Uuid @map("reversal_of_id")
+  original TreasuryOperation? @relation("Reversal", fields:[reversalOfId], references:[id], onDelete:Restrict)
+  reversal TreasuryOperation? @relation("Reversal")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   openingAccountId String? @unique @db.Uuid @map("opening_account_id")
   openingAccount TreasuryAccount? @relation(fields:[openingAccountId], references:[id], onDelete:Restrict)

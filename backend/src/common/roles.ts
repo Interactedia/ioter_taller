@@ -49,6 +49,7 @@ export const Permission = {
   TreasuryOpeningWrite: 'treasury:opening:write',
   TreasuryMovementsRead: 'treasury:movements:read',
   TreasuryMovementsWrite: 'treasury:movements:write',
+  TreasuryMovementsReverse: 'treasury:movements:reverse',
   TreasuryAccountsRead: 'treasury:accounts:read',
   TreasuryAccountsManage: 'treasury:accounts:manage',
   DashboardFinanceRead: 'dashboard:finance',
@@ -104,6 +105,7 @@ export const RolePermissions: Record<Role, readonly Permission[]> = {
     Permission.TreasuryAccountsRead,
     Permission.TreasuryMovementsRead,
     Permission.TreasuryMovementsWrite,
+    Permission.TreasuryMovementsReverse,
     Permission.DashboardFinanceRead,
   ],
   SUPERVISOR: [
@@ -152,6 +154,7 @@ export const RolePermissions: Record<Role, readonly Permission[]> = {
     Permission.TreasuryAccountsRead,
     Permission.TreasuryMovementsRead,
     Permission.TreasuryMovementsWrite,
+    Permission.TreasuryMovementsReverse,
     Permission.DashboardFinanceRead,
   ],
   VIEWER: [
