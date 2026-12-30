@@ -583,6 +583,7 @@ model Payable {
 }
 
 model PaymentApplication {
+  receipts GeneralReceipt[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   payableId String @map("payable_id") @db.Uuid
   payable Payable @relation(fields:[payableId],references:[id],onDelete:Restrict)
@@ -623,6 +624,9 @@ model GeneralExpense {
 }
 
 model GeneralReceipt {
+  paymentApplicationId String? @map("payment_application_id") @db.Uuid
+  paymentApplication PaymentApplication? @relation(fields:[paymentApplicationId],references:[id],onDelete:Restrict)
+  @@index([paymentApplicationId])
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   generalExpenseId String @map("general_expense_id") @db.Uuid
   generalExpense GeneralExpense @relation(fields:[generalExpenseId],references:[id],onDelete:Restrict)
