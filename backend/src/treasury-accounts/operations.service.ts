@@ -50,6 +50,7 @@ export class OperationsService {
           where: { id: reversalOfId }, include,
         }) : null;
         if (reversalOfId && !original) throw AppException.notFound();
+        if (original?.payrollId) throw AppException.notFound();
         if (original && await tx.shareholderEntry.findUnique({ where: { operationId: original.id } })) throw AppException.notFound();
         if (original && await tx.paymentApplication.findUnique({ where: { operationId: original.id } })) {
           throw AppException.conflict("USE_PAYABLE_REVERSAL", "Revierte el abono desde cuentas por pagar.");

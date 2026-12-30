@@ -39,8 +39,8 @@ export async function checkPosition(tx: Prisma.TransactionClient, account: Treas
 export class MovementsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async history(accountId: string, { page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: PaginationQueryDto, showPrivate = false) {
-    const where = { shareholderEntry: showPrivate ? undefined : null, OR: [{ openingAccountId: accountId }, { movements: { some: { accountId } } }] };
+  async history(accountId: string, { page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: PaginationQueryDto, showPrivate = false, showPayroll = false) {
+    const where = { payrollId: showPayroll ? undefined : null, shareholderEntry: showPrivate ? undefined : null, OR: [{ openingAccountId: accountId }, { movements: { some: { accountId } } }] };
     const [account, totals, rows, total] = await this.prisma.$transaction([
       this.prisma.treasuryAccount.findUnique({ where: { id: accountId }, include: { opening: true } }),
       this.prisma.treasuryMovement.aggregate({ where: { accountId }, _sum: { amount: true } }),

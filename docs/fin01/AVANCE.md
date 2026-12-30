@@ -17,7 +17,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
 | FIN11 | Financiamientos | Integrado · PR #12 |
 | FIN12 | Movimientos de socios | Implementado · en revisión |
-| FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
+| FIN13 | Nómina administrativa | Implementado · en revisión |
+| FIN14–17 | Productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
@@ -191,3 +192,24 @@ POST /{id}/movements/{op}/reverse requiere clientRequestId, occurredOn y reason.
 ### QA
 
 Ejecutar node qa/fin12.mjs con la API compilada, Swagger, PostgreSQL 16 de QA sin socios previos, MinIO privado y los cuatro usuarios de FIN10. El escenario crea dos socios, comprueba el límite conjunto con escrituras simultáneas, mantiene ambos préstamos abiertos, verifica retiros y comprobantes y prueba las reversiones y los rechazos de acceso. No ejecutar sobre datos operativos.
+
+## FIN13 · Nómina administrativa
+
+Rama feat/fin13-payroll basada en FIN12. Solo ADMIN. La nómina se registra por trabajador, en MXN, con fechas inclusivas. Cada periodo representa el importe total a pagar al trabajador. No incluye timbrado, cálculo de impuestos, retenciones, anticipos ni programación automática.
+
+### Registrar y consultar
+
+- POST /api/v1/payroll recibe workerId, startsOn, endsOn, dueDate, amount, reason y clientRequestId. El periodo debe haber terminado en Mérida y el vencimiento debe ser igual o posterior a su fin. Un trabajador no puede tener dos periodos vigentes superpuestos. El registro genera la obligación de nómina sin afectar caja ni banco.
+- GET /api/v1/payroll admite workerId, page y limit. Devuelve importe original, pagado, pendiente, estado y señal de vencimiento. VOID conserva el importe para auditoría y tiene saldo pendiente cero.
+- GET /api/v1/payroll/{id} incluye el historial de pagos y la suma de laborCost de horas vigentes del trabajador en ese periodo. La diferencia es devengado menos asignado. Si es negativa, needsReview se activa. Las horas se recalculan en cada consulta. No sumar horas y nómina como dos costos. Una nómina anulada no participa en la conciliación.
+
+### Pagos y correcciones
+
+- POST /api/v1/payroll/{id}/payments recibe accountId, amount positivo, occurredOn, reason y clientRequestId. Permite pagos parciales desde banco o caja con apertura vigente, desde el fin del periodo hasta hoy. El pago reduce el pendiente y la liquidez. No registrar un segundo gasto general.
+- POST /api/v1/payroll/{id}/payments/{op}/reverse recibe occurredOn, reason y clientRequestId. Genera el movimiento compensatorio. La ruta genérica de tesorería no revierte nómina. Reutilizar la misma clave UUID al reintentar una solicitud sin cambios.
+- POST /api/v1/payroll/{id}/void requiere reason. Revertir previamente los pagos vigentes. Para corregir el importe, anular y registrar un nuevo devengo.
+- FINANCE conserva los saldos globales de tesorería. Movimientos de nómina y reversiones quedan excluidos de sus listados y conteos. Las diferencias de saldo pueden permitir inferencias.
+
+### Prueba
+
+Ejecutar node qa/fin13.mjs en la base aislada ioter_taller_qa, con las cuatro sesiones de QA y Swagger. La prueba usa ocho horas a 100 MXN, compara con devengos de 1 000 y 700, verifica las dos diferencias con signo, prueba liquidaciones concurrentes y comprueba el saldo después de revertir.

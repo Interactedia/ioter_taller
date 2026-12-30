@@ -28,6 +28,8 @@ enum Role {
 }
 
 model User {
+  payrollCreated Payroll[] @relation("PayrollCreator")
+  payrollVoided Payroll[] @relation("PayrollVoider")
   shareChanges ShareChange[]
   shareholderReceipts ShareholderReceipt[]
   financingEntries FinancingEntry[]
@@ -321,6 +323,7 @@ model ProjectFinancialChange {
 
 // U06: trabajadores, tarifas historicas y horas trabajadas (ADR-04, DECISIONES-CIERRE: Horas y tarifas).
 model Worker {
+  payroll Payroll[]
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String   @db.VarChar(200)
   specialty String?  @db.VarChar(200)
@@ -539,6 +542,9 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  payrollId String? @db.Uuid @map("payroll_id")
+  payroll Payroll? @relation(fields:[payrollId], references:[id],onDelete:Restrict)
+  @@index([payrollId])
   shareholderEntry ShareholderEntry?
   application PaymentApplication?
   payment Payment?
@@ -805,4 +811,27 @@ model ShareholderReceipt {
   creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
   @@index([operationId])
   @@map("shareholder_receipts")
+}
+
+model Payroll {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workerId String @db.Uuid @map("worker_id")
+  worker Worker @relation(fields:[workerId],references:[id],onDelete:Restrict)
+  startsOn DateTime @db.Date @map("starts_on")
+  endsOn DateTime @db.Date @map("ends_on")
+  dueDate DateTime @db.Date @map("due_date")
+  amount Decimal @db.Decimal(14,2)
+  reason String @db.VarChar(500)
+  clientRequestId String @unique @db.Uuid @map("client_request_id")
+  requestHash String @map("request_hash") @db.Char(64)
+  createdBy String @db.Uuid @map("created_by")
+  creator User @relation("PayrollCreator",fields:[createdBy],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedBy String? @db.Uuid @map("voided_by")
+  voider User? @relation("PayrollVoider",fields:[voidedBy],references:[id],onDelete:Restrict)
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidReason String? @db.VarChar(500) @map("void_reason")
+  operations TreasuryOperation[]
+  @@index([workerId,startsOn,endsOn])
+  @@map("payroll")
 }
