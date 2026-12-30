@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN10
+# IOTER · Mapa de avance financiero · 30 de diciembre de 2026
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -14,8 +14,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN07 | Integración de gastos de proyecto | Integrado · PR #8 |
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
-| FIN10 | Consulta financiera, comprobantes de abonos y conciliación | En revisión |
-| FIN11–12 | Financiamientos y socios | Pendiente |
+| FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
+| FIN11 | Financiamientos | Implementado · en revisión |
+| FIN12 | Movimientos de socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -129,3 +130,28 @@ Desde backend, verificar primero la base y el bucket de destino. Ejecutar `npm r
 Añadir `--apply` tras revisar el diagnóstico. Un PENDING con objeto íntegro pasa a READY. Si el objeto falta, pasa a FAILED. Un tamaño o hash distinto mantiene el archivo pendiente y reporta el identificador para revisión. Un objeto residual FAILED se elimina de MinIO conservando el registro. Los archivos READY no se modifican. Revisar la salida y repetir el diagnóstico. Ante inconsistencias o errores la herramienta termina con código distinto de cero.
 
 Para probar, compilar el backend y ejecutar `node qa/fin10.mjs` con PostgreSQL y MinIO locales exclusivos de QA, Swagger y las variables de usuarios de FIN08. La prueba crea sus propios datos y altera solo un comprobante de prueba para reproducir fallos de carga.
+
+### Cierre de FIN10
+
+El [PR #11](https://github.com/Interactedia/ioter_taller/pull/11) se integró en `main` con el commit `c471638d`. En QA aislada pasaron Prisma validate, typecheck, build, FIN02–FIN10, U09 y SIM-IOTER-01. También se verificaron los límites de fecha de Mérida y el rechazo de cargas con MinIO fuera de servicio. Queda pendiente ensayar la migración con una copia del histórico antes del despliegue.
+
+## FIN11 · Financiamientos
+
+El propietario aprobó los cinco escenarios con intereses manuales. La deuda vigente se calcula con los movimientos de FIN04. Los calendarios son informativos. No se suman entre sí ni al saldo, porque un corte puede incluir mensualidades de una compra ya registrada.
+
+### Captura en /api/v1/financings
+
+1. ADMIN registra por POST una cuenta activa con apertura (accountId) y su tipo (kind). CARD usa una tarjeta. CREDIT_LINE, BANK_LOAN y PERSONAL_LOAN usan cada uno su propia cuenta CREDIT_LINE. Para un préstamo usar el límite autorizado y registrar la disposición por transferencia o la deuda histórica por apertura, una sola vez. El disponible técnico de una cuenta de préstamo no implica autorización para volver a disponer.
+2. ADMIN y FINANCE consultan GET /financings y GET /financings/{id}/entries con page y limit. El primero devuelve deuda y saldo a favor. El segundo pagina registros por primer vencimiento y muestra el calendario de cada plan. Los movimientos y comprobantes se consultan en sus rutas originales.
+3. Los siguientes POST bajo /financings/{id} requieren clientRequestId UUID. Reutilizarlo al reintentar la misma captura.
+
+| Ruta | Datos | Resultado |
+|---|---|---|
+| statements | cutoff, dueDate, minimum, noInterestPayment | Un corte por fecha y tarjeta. amount representa el pago para no generar intereses. |
+| installments | applicationId, months, dueDate | Compra a MSI desde una aplicación vigente de esa tarjeta. Primera mensualidad en dueDate, de 2 a 120 meses. Los centavos sobrantes se distribuyen desde la primera cuota. Se ajusta el día en meses cortos. |
+| principal | dueDate, amount | Un vencimiento de capital por registro para líneas y préstamos. |
+| charges | kind INTEREST o FEE, payableId | Clasifica el total de un gasto exclusivo de intereses o comisión. Registrar antes el gasto manual en FIN07 o FIN08 según corresponda a un proyecto o a administración. |
+
+Los abonos parciales y las liquidaciones anticipadas se registran en FIN04 mediante transferencia a la cuenta de deuda. El pago de capital no es gasto. El pago del interés sigue el flujo de la obligación original. Revertir la compra desactiva su calendario y anular el gasto desactiva su clasificación. Se conserva el historial.
+
+Sin cálculo automático de intereses, aplicación automática de pagos a cuotas, edición de cortes ni recálculo de calendarios por prepago. Para QA aislada ejecutar node qa/fin11.mjs tras desplegar las migraciones en la base de pruebas y preparar los cuatro usuarios de FIN10.

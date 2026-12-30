@@ -1,3 +1,5 @@
+import { FinancingController } from './financing.controller';
+import { FinancingService } from './financing.service';
 import { OperationsController } from './operations.controller';
 import { OperationsService } from './operations.service';
 import { MovementsController } from './movements.controller';
@@ -6,5 +8,6 @@ import { Module } from '@nestjs/common';
 import { TreasuryAccountsController } from './treasury-accounts.controller';
 import { TreasuryAccountsService } from './treasury-accounts.service';
 
-@Module({ controllers: [OperationsController, MovementsController, TreasuryAccountsController], providers: [OperationsService, MovementsService, TreasuryAccountsService] })
+@Module({ controllers: [FinancingController, OperationsController, MovementsController, TreasuryAccountsController], providers: [FinancingService, OperationsService, MovementsService, TreasuryAccountsService] })
 export class TreasuryAccountsModule {}
+
