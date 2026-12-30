@@ -1,3 +1,5 @@
+import { PayrollController } from './payroll.controller';
+import { PayrollService } from './payroll.service';
 import { DocumentsModule } from '../documents/documents.module';
 import { ShareholderController } from './shareholder.controller';
 import { ShareholderService } from './shareholder.service';
@@ -11,6 +13,6 @@ import { Module } from '@nestjs/common';
 import { TreasuryAccountsController } from './treasury-accounts.controller';
 import { TreasuryAccountsService } from './treasury-accounts.service';
 
-@Module({ imports: [DocumentsModule], controllers: [ShareholderController, FinancingController, OperationsController, MovementsController, TreasuryAccountsController], providers: [ShareholderService, FinancingService, OperationsService, MovementsService, TreasuryAccountsService] })
+@Module({ imports: [DocumentsModule], controllers: [PayrollController, ShareholderController, FinancingController, OperationsController, MovementsController, TreasuryAccountsController], providers: [PayrollService, ShareholderService, FinancingService, OperationsService, MovementsService, TreasuryAccountsService] })
 export class TreasuryAccountsModule {}
 

@@ -31,7 +31,7 @@ export class MovementsController {
   @RequirePermissions(Permission.TreasuryMovementsRead)
   @ApiOkResponse({ type: AccountHistory })
   history(@Param('id', ParseUUIDPipe) id: string, @Query() query: PaginationQueryDto, @Req() req: AuthenticatedRequest) {
-    return this.service.history(id, query, roleHasPermission(req.user!.role, Permission.ShareholderRead));
+    return this.service.history(id, query, roleHasPermission(req.user!.role, Permission.ShareholderRead), roleHasPermission(req.user!.role, Permission.PayrollRead));
   }
 }
 
