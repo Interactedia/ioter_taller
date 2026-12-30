@@ -1,3 +1,4 @@
+import { TreasuryAccountsModule } from './treasury-accounts/treasury-accounts.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
@@ -33,6 +34,7 @@ import { WorkersModule } from './workers/workers.module';
     ExpensesModule,
     DocumentsModule,
     DashboardModule,
+    TreasuryAccountsModule,
     HealthModule,
   ],
   providers: [

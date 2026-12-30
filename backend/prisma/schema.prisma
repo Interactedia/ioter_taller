@@ -28,6 +28,7 @@ enum Role {
 }
 
 model User {
+  treasuryAccountEvents TreasuryAccountEvent[]
   id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email                   String                   @unique @db.VarChar(320)
   passwordHash            String                   @map("password_hash") @db.VarChar(255)
@@ -459,4 +460,48 @@ model Document {
   deletedByUser  User?                  @relation("DocumentDeletedBy", fields: [deletedBy], references: [id])
   @@index([projectId, status])
   @@map("documents")
+}
+
+enum TreasuryAccountType {
+  BANK
+  CASH
+  CARD
+  CREDIT_LINE
+}
+
+enum TreasuryAccountAction {
+  CREATE
+  UPDATE
+  ARCHIVE
+}
+
+model TreasuryAccount {
+  id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String                 @unique @db.VarChar(32)
+  name        String                 @db.VarChar(120)
+  type        TreasuryAccountType
+  currency    String                 @default("MXN") @db.VarChar(3)
+  creditLimit Decimal?               @map("credit_limit") @db.Decimal(14, 2)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt  DateTime?              @map("archived_at") @db.Timestamptz(6)
+  events      TreasuryAccountEvent[]
+
+  @@map("treasury_accounts")
+}
+
+model TreasuryAccountEvent {
+  id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId  String                @map("account_id") @db.Uuid
+  actorId    String                @map("actor_id") @db.Uuid
+  action     TreasuryAccountAction
+  beforeJson Json?                 @map("before_json")
+  afterJson  Json                  @map("after_json")
+  reason     String?               @db.VarChar(500)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  account    TreasuryAccount       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  actor      User                  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+  @@map("treasury_account_events")
 }

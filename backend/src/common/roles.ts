@@ -46,6 +46,8 @@ export const Permission = {
   TimeEntriesWrite: 'time-entries:write',
   TimeEntriesVoid: 'time-entries:void',
   DashboardOperationsRead: 'dashboard:operations',
+  TreasuryAccountsRead: 'treasury:accounts:read',
+  TreasuryAccountsManage: 'treasury:accounts:manage',
   DashboardFinanceRead: 'dashboard:finance',
 } as const;
 
@@ -53,6 +55,7 @@ export type Permission = (typeof Permission)[keyof typeof Permission];
 
 export const RolePermissions: Record<Role, readonly Permission[]> = {
   ADMIN: [
+    Permission.TreasuryAccountsManage,
     Permission.UsersRead,
     Permission.UsersWrite,
     Permission.UsersDeactivate,
@@ -94,6 +97,7 @@ export const RolePermissions: Record<Role, readonly Permission[]> = {
     Permission.TimeEntriesWrite,
     Permission.TimeEntriesVoid,
     Permission.DashboardOperationsRead,
+    Permission.TreasuryAccountsRead,
     Permission.DashboardFinanceRead,
   ],
   SUPERVISOR: [
@@ -139,6 +143,7 @@ export const RolePermissions: Record<Role, readonly Permission[]> = {
     Permission.WorkerRatesRead,
     Permission.TimeEntriesRead,
     Permission.DashboardOperationsRead,
+    Permission.TreasuryAccountsRead,
     Permission.DashboardFinanceRead,
   ],
   VIEWER: [
