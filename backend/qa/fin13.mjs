@@ -157,6 +157,48 @@ try {
   const negative = await call(root + '/' + other.id, undefined, 200);
   assert.equal(negative.difference, '-100.00');
   assert.equal(negative.needsReview, true);
+  const report = 'payroll/productivity?from=' + day + '&to=' + day;
+  const rowFor = async (id) => (await call(report + '&workerId=' + id, undefined, 200)).items[0];
+  assert.ok(spec.paths['/api/v1/payroll/productivity'].get);
+  for (const role of [null, 'FINANCE', 'SUPERVISOR', 'VIEWER'])
+    await call(report, undefined, role ? 403 : 401, role);
+  await call('payroll/productivity?from=' + day + '&to=2000-01-01', undefined, 400);
+  const row = await rowFor(workerId);
+  assert.deepEqual(
+    [row.accrued, row.allocated, row.difference, row.minutes, row.allocationPercent, row.needsReview],
+    ['700.00', '800.00', '-100.00', 480, '114.29', true],
+  );
+  assert.equal(row.projects[0].projectId, project.id);
+  const next = await call('workers', { name: prefix + 'B' });
+  await call('workers/' + next.id + '/rates', { effectiveFrom: day, hourlyRate: '100.0000' });
+  await call(
+    projectRoot + '/time-entries',
+    { clientRequestId: randomUUID(), workerId: next.id, workedOn: day, minutes: 60 },
+    201,
+    'SUPERVISOR',
+  );
+  const missing = await rowFor(next.id);
+  assert.deepEqual(
+    [missing.uncoveredMinutes, missing.allocationPercent, missing.difference],
+    [60, null, null],
+  );
+  const yesterday = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10);
+  await call(root, { ...basePay, workerId: next.id, startsOn: yesterday, clientRequestId: randomUUID() });
+  const partialRow = await rowFor(next.id);
+  assert.deepEqual(
+    [partialRow.partialPeriod, partialRow.accrued, partialRow.allocationPercent],
+    [true, null, null],
+  );
+  const complete = await call(
+    'payroll/productivity?from=' + yesterday + '&to=' + day + '&workerId=' + next.id,
+    undefined,
+    200,
+  );
+  assert.equal(complete.items[0].allocationPercent, '10.00');
+  assert.equal((await call(report + '&limit=1', undefined, 200)).items.length, 1);
+  console.log(
+    'FIN14 PASS payroll allocation, private report, missing and partial periods, project and pagination',
+  );
   assert.equal((await call(root + '?workerId=' + workerId, undefined, 200)).total, 2);
   console.log(
     'FIN13 PASS accrual, hourly allocation, signed difference, concurrent settlement, privacy, reversals and void',

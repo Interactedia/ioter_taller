@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { AppException as ErrorApi } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { Accrue, PayrollPayment, PayrollQuery } from './payroll.dto';
+import { Accrue, PayrollPayment, PayrollQuery, ProductivityQuery } from './payroll.dto';
 import { ReverseInput } from './operations.dto';
 import { checkPosition } from './movements.service';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Merida' }).format(new Date());
@@ -42,6 +42,88 @@ async function lock(tx: Prisma.TransactionClient, id: string) {
 @Injectable()
 export class PayrollService {
   constructor(private db: PrismaService) {}
+  async productivity({ from, to, workerId, page = 1, limit = 25 }: ProductivityQuery) {
+    if (from > to) throw ErrorApi.badRequest('INVALID_RANGE', 'El inicio supera el fin del periodo.');
+    const start = new Date(from),
+      end = new Date(to);
+    const periods = { voidedAt: null, startsOn: { lte: end }, endsOn: { gte: start } };
+    const hours = { voidedAt: null, workedOn: { gte: start, lte: end } };
+    const where = { id: workerId, OR: [{ payroll: { some: periods } }, { timeEntries: { some: hours } }] };
+    return this.db.$transaction(
+      async (tx) => {
+        const total = await tx.worker.count({ where });
+        const workers = await tx.worker.findMany({
+          where,
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+          select: {
+            id: true,
+            name: true,
+            payroll: { where: periods, select: { startsOn: true, endsOn: true, amount: true } },
+          },
+        });
+        const ids = workers.map((w) => w.id);
+        const entries = await tx.timeEntry.groupBy({
+          by: ['workerId', 'projectId', 'workedOn'],
+          where: { ...hours, workerId: { in: ids } },
+          _sum: { minutes: true, laborCost: true },
+        });
+        const projects = await tx.project.findMany({
+          where: { id: { in: [...new Set(entries.map((e) => e.projectId))] } },
+          select: { id: true, name: true },
+        });
+        const names = new Map(projects.map((p) => [p.id, p.name]));
+        const items = workers.map((w) => {
+          const partial = w.payroll.some((p) => p.startsOn < start || p.endsOn > end);
+          const accrued = w.payroll.reduce((s, p) => s.plus(p.amount), new Prisma.Decimal(0));
+          const breakdown = new Map<string, { minutes: number; cost: Prisma.Decimal }>();
+          let minutes = 0,
+            uncoveredMinutes = 0,
+            assigned = new Prisma.Decimal(0);
+          for (const e of entries) {
+            if (e.workerId !== w.id) continue;
+            const n = e._sum.minutes ?? 0,
+              cost = e._sum.laborCost ?? new Prisma.Decimal(0);
+            minutes += n;
+            assigned = assigned.plus(cost);
+            if (!w.payroll.some((p) => p.startsOn <= e.workedOn && p.endsOn >= e.workedOn))
+              uncoveredMinutes += n;
+            const prior = breakdown.get(e.projectId);
+            breakdown.set(e.projectId, {
+              minutes: (prior?.minutes ?? 0) + n,
+              cost: cost.plus(prior?.cost ?? 0),
+            });
+          }
+          const comparable = !partial && uncoveredMinutes === 0 && accrued.gt(0);
+          const difference = comparable ? accrued.minus(assigned) : null;
+          return {
+            workerId: w.id,
+            name: w.name,
+            minutes,
+            uncoveredMinutes,
+            partialPeriod: partial,
+            periodCount: w.payroll.length,
+            accrued: partial || !w.payroll.length ? null : accrued.toFixed(2),
+            allocated: assigned.toFixed(2),
+            difference: difference?.toFixed(2) ?? null,
+            allocationPercent: comparable ? assigned.mul(100).div(accrued).toFixed(2) : null,
+            needsReview: !comparable || minutes === 0 || assigned.gt(accrued),
+            projects: [...breakdown]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([projectId, v]) => ({
+                projectId,
+                name: names.get(projectId),
+                minutes: v.minutes,
+                allocated: v.cost.toFixed(2),
+              })),
+          };
+        });
+        return { from, to, page, limit, total, items };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
   async list({ page = 1, limit = 25, workerId }: PayrollQuery) {
     const where = { workerId };
     const [rows, total] = await this.db.$transaction(

@@ -16,9 +16,10 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
 | FIN11 | Financiamientos | Integrado · PR #12 |
-| FIN12 | Movimientos de socios | Implementado · en revisión |
-| FIN13 | Nómina administrativa | Implementado · en revisión |
-| FIN14–17 | Productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
+| FIN12 | Movimientos de socios | Integrado · PR #13 |
+| FIN13 | Nómina administrativa | Integrado · PR #14 |
+| FIN14 | Comparación de nómina y horas por proyecto | En revisión |
+| FIN15–17 | Cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
@@ -163,7 +164,7 @@ Sin cálculo automático de intereses, aplicación automática de pagos a cuotas
 
 ## FIN12 · Movimientos de socios
 
-Rama feat/fin12-shareholders. Backend en revisión, sin despliegue.
+Integrado en main (200648f), sin despliegue.
 
 ### Controles de aceptación según ADR-15
 
@@ -195,7 +196,7 @@ Ejecutar node qa/fin12.mjs con la API compilada, Swagger, PostgreSQL 16 de QA si
 
 ## FIN13 · Nómina administrativa
 
-Rama feat/fin13-payroll basada en FIN12. Solo ADMIN. La nómina se registra por trabajador, en MXN, con fechas inclusivas. Cada periodo representa el importe total a pagar al trabajador. No incluye timbrado, cálculo de impuestos, retenciones, anticipos ni programación automática.
+Integrado en main (d28629a) después de FIN12. Solo ADMIN. La nómina se registra por trabajador, en MXN, con fechas inclusivas. Cada periodo representa el importe total a pagar al trabajador. No incluye timbrado, cálculo de impuestos, retenciones, anticipos ni programación automática.
 
 ### Registrar y consultar
 
@@ -213,3 +214,13 @@ Rama feat/fin13-payroll basada en FIN12. Solo ADMIN. La nómina se registra por 
 ### Prueba
 
 Ejecutar node qa/fin13.mjs en la base aislada ioter_taller_qa, con las cuatro sesiones de QA y Swagger. La prueba usa ocho horas a 100 MXN, compara con devengos de 1 000 y 700, verifica las dos diferencias con signo, prueba liquidaciones concurrentes y comprueba el saldo después de revertir.
+
+## FIN14 · Nómina y trabajo registrado
+
+Solo ADMIN. GET /api/v1/payroll/productivity?from=2026-12-01&to=2026-12-31 acepta fechas inclusivas y filtros opcionales workerId, page y limit. Incluye a quienes tengan horas vigentes o nómina vigente en el intervalo. Cada fila muestra los minutos y costos por proyecto, el total asignado y el importe devengado independientemente de cuándo se pagó.
+
+El porcentaje de asignación divide el costo de las horas registradas entre la nómina devengada y lo multiplica por 100. La diferencia resta el costo asignado del devengo. Si las horas cuestan más que la nómina, revisar tarifas, fechas y capturas. Este indicador no mide por sí solo producción física, calidad, rentabilidad ni desempeño individual.
+
+Si el rango corta un periodo de nómina, ampliar las fechas para incluirlo completo. Si existen horas sin nómina, revisar uncoveredMinutes. En ambos casos el porcentaje y la diferencia quedan en null. También se señalan los trabajadores con nómina sin horas. No se modifican costos de proyectos ni se crean movimientos de tesorería.
+
+Pruebas de FIN14 en node qa/fin13.mjs junto con los escenarios de nómina. No requiere migración adicional.
