@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN09
+# IOTER · Mapa de avance al presentar FIN10
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -13,8 +13,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN06 | Obligaciones y pagos parciales | Integrado · PR #7 |
 | FIN07 | Integración de gastos de proyecto | Integrado · PR #8 |
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
-| FIN09 | Gastos recurrentes | En revisión |
-| FIN10–12 | Documentos, financiamientos y socios | Pendiente |
+| FIN09 | Gastos recurrentes | Integrado · PR #10 |
+| FIN10 | Consulta financiera, comprobantes de abonos y conciliación | En revisión |
+| FIN11–12 | Financiamientos y socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -77,7 +78,7 @@ ADMIN y FINANCE usan POST /api/v1/general-expenses sin proyecto ni partida. Reut
 
 Cada obligación tiene exactamente un origen. Los consumidores de payables deben admitir projectId y expenseId nulos cuando generalExpenseId tiene valor. Aplicar y revertir abonos desde FIN06. Para anular, revertir antes los abonos y enviar reason a POST /api/v1/general-expenses/{id}/void.
 
-Adjuntar por POST /api/v1/general-expenses/{id}/receipts con file multipart. GET /api/v1/general-expenses/{id}/receipts/{receiptId}/download solo entrega comprobantes READY con integridad verificada. Conservarlos tras anulación. La limpieza de archivos pendientes tras interrupción y la gestión documental ampliada quedan pendientes.
+Adjuntar por POST /api/v1/general-expenses/{id}/receipts con file multipart. GET /api/v1/general-expenses/{id}/receipts/{receiptId}/download solo entrega comprobantes READY con integridad verificada. Conservarlos tras anulación. La conciliación de cargas interrumpidas se describe en FIN10.
 
 ### SIM-IOTER-01 · Primer corte
 
@@ -112,3 +113,19 @@ ADMIN y FINANCE usan GET y POST /api/v1/recurring-expenses. Es una plantilla de 
 - La API examina fechas al arrancar y cada minuto para recuperar periodos vencidos. Cada ejecución recupera hasta 24 periodos por plantilla y continúa en el siguiente ciclo. Cada periodo se serializa con bloqueo de fila y tiene clave única. Si falla, no avanza nextOn y se reintenta. Con la API apagada la recuperación espera al reinicio. Revisar registros de error y plantillas activas con nextOn atrasado, especialmente al archivar proveedores o categorías.
 
 Ejecutar node qa/fin09.mjs en QA aislado con cuatro usuarios y API activa. La prueba compara movimientos de tesorería antes y después, por lo que requiere ausencia de otras capturas simultáneas en esa base.
+
+## FIN10 · Documentación financiera
+
+ADMIN y FINANCE pueden consultar GET /api/v1/financial-documents. Combina comprobantes de gastos generales y documentos financieros vigentes de proyectos. Excluye operativos y cargas incompletas. Solo muestra metadatos y referencias, sin claves internas de MinIO. Las rutas de descarga autorizadas de cada origen siguen vigentes.
+
+- Filtros opcionales source (PROJECT o GENERAL), projectId, generalExpenseId, paymentApplicationId, q (texto literal en nombre de archivo, proyecto o concepto general), from y to (fecha de carga inclusiva en Mérida). Paginación con page y limit.
+- Registrar un comprobante de abono vigente con POST /api/v1/general-expenses/{id}/payments/{applicationId}/receipts y campo multipart file. Usar el identificador de la aplicación de pago, no el de la operación de tesorería. El sistema comprueba la pertenencia al gasto. Para una factura general, conservar POST /api/v1/general-expenses/{id}/receipts.
+- Conservar los comprobantes históricos. El índice indica voided cuando el gasto o cobro se anula y reversed cuando se revierte el abono general. Una reversión no permite adjuntar un comprobante nuevo a ese abono.
+
+### Recuperación de cargas generales interrumpidas
+
+Desde backend, verificar primero la base y el bucket de destino. Ejecutar `npm run cli:reconcile-receipts` para diagnosticar sin cambios. Se revisan registros PENDING y FAILED con más de 24 horas de antigüedad. Para limitar la operación a un comprobante usar `npm run cli:reconcile-receipts -- --id UUID`.
+
+Añadir `--apply` tras revisar el diagnóstico. Un PENDING con objeto íntegro pasa a READY. Si el objeto falta, pasa a FAILED. Un tamaño o hash distinto mantiene el archivo pendiente y reporta el identificador para revisión. Un objeto residual FAILED se elimina de MinIO conservando el registro. Los archivos READY no se modifican. Revisar la salida y repetir el diagnóstico. Ante inconsistencias o errores la herramienta termina con código distinto de cero.
+
+Para probar, compilar el backend y ejecutar `node qa/fin10.mjs` con PostgreSQL y MinIO locales exclusivos de QA, Swagger y las variables de usuarios de FIN08. La prueba crea sus propios datos y altera solo un comprobante de prueba para reproducir fallos de carga.

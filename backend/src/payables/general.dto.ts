@@ -23,10 +23,11 @@ export class GeneralQuery extends PaginationQueryDto {
 }
 
 export class ReceiptId {
-  @ApiProperty({format:'uuid'}) id: string;
+  @ApiProperty({ format: 'uuid' }) id: string;
 }
 
 class ReceiptSummary extends ReceiptId {
+  @ApiProperty({ type: String, nullable: true }) paymentApplicationId: string | null;
   @ApiProperty() originalName: string;
   @ApiProperty() sizeBytes: number;
   @ApiProperty() contentType: string;
@@ -37,23 +38,23 @@ class ReceiptSummary extends ReceiptId {
 export class GeneralView {
   @ApiProperty() id: string;
   @ApiProperty() categoryId: string;
-  @ApiProperty({type:String,nullable:true}) supplierId: string | null;
-  @ApiProperty({type:String,nullable:true}) reference: string | null;
+  @ApiProperty({ type: String, nullable: true }) supplierId: string | null;
+  @ApiProperty({ type: String, nullable: true }) reference: string | null;
   @ApiProperty() description: string;
   @ApiProperty() netAmount: string;
   @ApiProperty() taxAmount: string;
   @ApiProperty() nonRecoverableTax: string;
   @ApiProperty() operatingCost: string;
-  @ApiProperty({format:'date'}) incurredOn: string;
+  @ApiProperty({ format: 'date' }) incurredOn: string;
   @ApiProperty() createdBy: string;
   @ApiProperty() createdAt: Date;
-  @ApiProperty({type:Date,nullable:true}) voidedAt: Date | null;
-  @ApiProperty({type:String,nullable:true}) voidedBy: string | null;
-  @ApiProperty({type:String,nullable:true}) voidReason: string | null;
-  @ApiProperty({type:PayableView,nullable:true}) payable: PayableView | null;
-  @ApiProperty({type:[ReceiptSummary]}) receipts: ReceiptSummary[];
+  @ApiProperty({ type: Date, nullable: true }) voidedAt: Date | null;
+  @ApiProperty({ type: String, nullable: true }) voidedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) voidReason: string | null;
+  @ApiProperty({ type: PayableView, nullable: true }) payable: PayableView | null;
+  @ApiProperty({ type: [ReceiptSummary] }) receipts: ReceiptSummary[];
 }
 
 export class GeneralList extends ListResponseDto<GeneralView> {
-  @ApiProperty({type:[GeneralView]}) declare items: GeneralView[];
+  @ApiProperty({ type: [GeneralView] }) declare items: GeneralView[];
 }

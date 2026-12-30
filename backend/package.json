@@ -13,6 +13,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "cli:bootstrap-admin": "ts-node -T src/cli/bootstrap-admin.ts",
+    "cli:reconcile-receipts": "ts-node -T src/cli/reconcile-receipts.ts",
     "qa": "bash qa/run-all.sh",
     "qa:u10": "bash qa/run-u10.sh",
     "backup": "bash scripts/backup.sh",
@@ -43,3 +44,4 @@
     "typescript": "^5.9.2"
   }
 }
+

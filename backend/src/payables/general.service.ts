@@ -16,6 +16,7 @@ const include = {
     where: { status: 'READY' },
     select: {
       id: true,
+      paymentApplicationId: true,
       originalName: true,
       sizeBytes: true,
       contentType: true,
@@ -203,7 +204,12 @@ export class GeneralService {
     });
   }
 
-  async upload(generalExpenseId: string, file: Express.Multer.File, createdBy: string) {
+  async upload(
+    generalExpenseId: string,
+    file: Express.Multer.File,
+    createdBy: string,
+    paymentApplicationId?: string,
+  ) {
     if (!file) throw AppException.badRequest('FILE_REQUIRED', 'Falta el comprobante.');
     this.storage.assertReachable();
     const { buffer, ext, contentType, sizeBytes } = this.storage.validateFile(file);
@@ -211,11 +217,20 @@ export class GeneralService {
       objectKey = 'general-expenses/' + generalExpenseId + '/' + id + '.' + ext;
     await this.db.$transaction(async (tx) => {
       await lockGeneral(tx, generalExpenseId);
+      if (
+        paymentApplicationId &&
+        !(await tx.paymentApplication.findFirst({
+          where: { id: paymentApplicationId, payable: { generalExpenseId }, operation: { reversal: null } },
+          select: { id: true },
+        }))
+      )
+        throw AppException.notFound();
       await tx.generalReceipt.create({
         data: {
           id,
           generalExpenseId,
           createdBy,
+          paymentApplicationId,
           objectKey,
           contentType,
           sizeBytes,
@@ -227,7 +242,7 @@ export class GeneralService {
     });
     try {
       await this.storage.put(objectKey, buffer, contentType);
-      await this.db.generalReceipt.update({ where: { id }, data: { status: 'READY' } });
+      await this.db.generalReceipt.update({ where: { id, status: 'PENDING' }, data: { status: 'READY' } });
       return { id };
     } catch (error) {
       const failed = await this.db.generalReceipt.updateMany({
