@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { recordReceipt, reverseReceipt } from './payment-treasury';
+import { createHash, randomUUID } from 'node:crypto';
 import { financialStatusOf } from '../common/financial';
 import { AppException } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,8 +28,10 @@ function requestHashOf(projectId: string, dto: CreatePaymentDto): string {
     dto.method,
     dto.reference?.trim() ?? '',
     dto.notes?.trim() ?? '',
-  ].join('|');
-  return sha256(normalized);
+  ];
+  return dto.treasuryAccountId
+    ? sha256(JSON.stringify(['v2', ...normalized, dto.treasuryAccountId.toLowerCase()]))
+    : sha256(normalized.join('|'));
 }
 
 function todayOperative(): string {
@@ -42,6 +45,7 @@ export class PaymentsService {
   toDto(payment: Prisma.PaymentGetPayload<{}>): PaymentDto {
     return {
       id: payment.id,
+      treasuryOperationId: payment.treasuryOperationId,
       projectId: payment.projectId,
       amount: payment.amount.toFixed(2),
       paidOn: payment.paidOn,
@@ -109,17 +113,17 @@ export class PaymentsService {
       if (locked.length === 0) {
         throw AppException.notFound('PROJECT_NOT_FOUND', 'Proyecto no encontrado');
       }
+      const hash = requestHashOf(projectId, dto);
+      const existing = await this.resolveReplay(tx, dto.clientRequestId, hash);
+      if (existing) {
+        return { payment: this.toDto(existing), replayed: true };
+      }
+
       if (!PAYABLE_STATUSES.includes(locked[0].status as (typeof PAYABLE_STATUSES)[number])) {
         throw AppException.conflict(
           'PROJECT_NOT_PAYABLE',
           `No se pueden registrar cobros en un proyecto ${locked[0].status}`,
         );
-      }
-
-      const hash = requestHashOf(projectId, dto);
-      const existing = await this.resolveReplay(tx, dto.clientRequestId, hash);
-      if (existing) {
-        return { payment: this.toDto(existing), replayed: true };
       }
 
       const project = await tx.project.findUniqueOrThrow({
@@ -137,8 +141,12 @@ export class PaymentsService {
         );
       }
 
+      const id = randomUUID();
+      const treasuryOperationId = await recordReceipt(tx, dto.treasuryAccountId, dto.paidOn, amount, actorId, id);
       const created = await tx.payment.create({
         data: {
+          id,
+          treasuryOperationId,
           projectId,
           amount,
           paidOn: new Date(`${dto.paidOn}T00:00:00.000Z`),
@@ -149,18 +157,15 @@ export class PaymentsService {
           requestHash: hash,
           createdBy: actorId,
         },
-      }).catch(async (error) => {
-        // Dos solicitudes con la misma clave: la restriccion UNIQUE resuelve la carrera.
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          const winner = await this.resolveReplay(tx, dto.clientRequestId, hash);
-          if (winner) {
-            return winner;
-          }
-        }
-        throw error;
       });
-
       return { payment: this.toDto(created), replayed: false };
+    }).catch(async (error) => {
+      // PostgreSQL aborts a transaction on unique violations. Resolve outside it.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const winner = await this.resolveReplay(this.prisma, dto.clientRequestId, requestHashOf(projectId, dto));
+        if (winner) return { payment: this.toDto(winner), replayed: true };
+      }
+      throw error;
     });
   }
 
@@ -188,8 +193,14 @@ export class PaymentsService {
       if (locked[0].status === 'CLOSED') {
         throw AppException.conflict('PROJECT_IMMUTABLE', 'No se puede anular cobros de un proyecto cerrado');
       }
-      if (payment.voidedAt) {
+      const current = await tx.payment.findUniqueOrThrow({ where: { id } });
+      if (current.voidedAt) {
         throw AppException.conflict('PAYMENT_ALREADY_VOIDED', 'El cobro ya esta anulado');
+      }
+      reason = reason.trim();
+      if (!reason) throw AppException.badRequest('VOID_REASON_REQUIRED', 'Indica el motivo.');
+      if (current.treasuryOperationId) {
+        await reverseReceipt(tx, current.treasuryOperationId, todayOperative(), actorId, reason);
       }
       const updated = await tx.payment.update({
         where: { id },
