@@ -6,6 +6,11 @@ const MONEY_PATTERN = '^\\d+(\\.\\d{1,2})?$';
 const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 
 export class CreatePaymentDto {
+  @ApiPropertyOptional({ format: "uuid", description: "Banco o caja obligatorio desde el corte de tesorería." })
+  @IsOptional()
+  @IsUUID()
+  treasuryAccountId?: string;
+
   @ApiProperty({ format: 'uuid', description: 'Clave de idempotencia, unica por tabla.' })
   @IsUUID()
   clientRequestId: string;
@@ -16,7 +21,7 @@ export class CreatePaymentDto {
 
   @ApiProperty({ format: 'date', description: 'Fecha operativa del cobro; no futura.' })
   @Matches(DATE_PATTERN)
-  @IsDateString()
+  @IsDateString({ strict: true })
   paidOn: string;
 
   @ApiProperty({ enum: PaymentMethod })
@@ -61,6 +66,9 @@ export class PaymentQueryDto {
 }
 
 export class PaymentDto {
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
+  treasuryOperationId: string | null;
+
   @ApiProperty({ format: 'uuid' })
   id: string;
 

@@ -138,6 +138,8 @@ enum PaymentMethod {
 }
 
 model Payment {
+  treasuryOperationId String? @unique @db.Uuid @map("treasury_operation_id")
+  treasuryOperation TreasuryOperation? @relation(fields:[treasuryOperationId], references:[id], onDelete:Restrict)
   id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId       String        @map("project_id") @db.Uuid
   amount          Decimal       @db.Decimal(14, 2)
@@ -520,6 +522,7 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  payment Payment?
   reversalOfId String? @unique @db.Uuid @map("reversal_of_id")
   original TreasuryOperation? @relation("Reversal", fields:[reversalOfId], references:[id], onDelete:Restrict)
   reversal TreasuryOperation? @relation("Reversal")

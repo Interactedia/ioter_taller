@@ -15,7 +15,7 @@ export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
   @Post('projects/:projectId/payments')
-  @RequirePermissions(Permission.PaymentsWrite)
+  @RequirePermissions(Permission.PaymentsWrite, Permission.TreasuryMovementsWrite)
   @ApiOperation({
     summary: 'Registra anticipo, abono o liquidacion (ADMIN y FINANCE); idempotente por clientRequestId.',
   })
@@ -47,7 +47,7 @@ export class PaymentsController {
   }
 
   @Post('payments/:id/void')
-  @RequirePermissions(Permission.PaymentsVoid)
+  @RequirePermissions(Permission.PaymentsVoid, Permission.TreasuryMovementsReverse)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Anula cobro con motivo obligatorio; conserva el movimiento original (ADMIN y FINANCE).' })
   @ApiOkResponse({ type: PaymentDto })
