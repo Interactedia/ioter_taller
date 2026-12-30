@@ -2,7 +2,9 @@ from pathlib import Path
 import re, sys
 root = Path(__file__).resolve().parent
 files = sorted(root.glob("ADR-*.md"))
-if len(files) != 13: raise SystemExit("Se requieren 13 ADR")
+files += sorted((root.parent / "fin01").glob("ADR-*.md"))
+if [p.name.split("-")[1] for p in files] != [f"{i:02d}" for i in range(1, 16)]:
+    raise SystemExit("Se requieren los ADR 01 a 15 en orden y sin duplicados")
 records = {}
 for p in files:
     content = p.read_text(encoding="utf-8")

@@ -19,3 +19,8 @@ Estado: APROBADO DOCUMENTALMENTE. 2026-12-15.
 | [ADR-13-FRONTEND](ADR-13-FRONTEND.md) | 1.0.0 | APROBADO |
 
 [Decisiones transversales](DECISIONES-CIERRE.md). Fuente de verdad: ADR individuales; consolidado generado con python3 consolidar.py. Backend U01-U10 VERIFIED; fase frontend iniciada conforme a ADR-13 (FE01 en curso). Aprobación documental no equivale a frontend implementado.
+
+## Extensión FIN01 aprobada
+
+- [ADR-14 · Tesorería y corte](../fin01/ADR-14-TESORERIA.md) v1.0.0
+- [ADR-15 · Permisos financieros](../fin01/ADR-15-PERMISOS.md) v1.0.0
