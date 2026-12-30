@@ -28,6 +28,8 @@ enum Role {
 }
 
 model User {
+  treasuryOperations TreasuryOperation[]
+  treasuryCuts TreasuryCutover[]
   treasuryAccountEvents TreasuryAccountEvent[]
   id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email                   String                   @unique @db.VarChar(320)
@@ -476,6 +478,8 @@ enum TreasuryAccountAction {
 }
 
 model TreasuryAccount {
+  movements TreasuryMovement[]
+  opening TreasuryOperation?
   id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code        String                 @unique @db.VarChar(32)
   name        String                 @db.VarChar(120)
@@ -504,4 +508,41 @@ model TreasuryAccountEvent {
 
   @@index([accountId, createdAt])
   @@map("treasury_account_events")
+}
+
+model TreasuryCutover {
+  id Int @id @default(1)
+  startsOn DateTime @db.Date @map("starts_on")
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("treasury_cutover")
+}
+
+model TreasuryOperation {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  openingAccountId String? @unique @db.Uuid @map("opening_account_id")
+  openingAccount TreasuryAccount? @relation(fields:[openingAccountId], references:[id], onDelete:Restrict)
+  clientRequestId String @unique @db.Uuid @map("client_request_id")
+  requestHash String @db.VarChar(67) @map("request_hash")
+  occurredOn DateTime @db.Date @map("occurred_on")
+  reason String @db.VarChar(500)
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  movements TreasuryMovement[]
+  @@index([occurredOn, createdAt])
+  @@map("treasury_operations")
+}
+
+model TreasuryMovement {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  operationId String @db.Uuid @map("operation_id")
+  operation TreasuryOperation @relation(fields:[operationId],references:[id], onDelete:Restrict)
+  accountId String @db.Uuid @map("account_id")
+  account TreasuryAccount @relation(fields:[accountId],references:[id],onDelete:Restrict)
+  amount Decimal @db.Decimal(14,2)
+  @@unique([operationId, accountId])
+  @@index([accountId])
+  @@map("treasury_movements")
 }
