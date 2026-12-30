@@ -26,8 +26,9 @@ export class ApplicationView {
 
 export class PayableView {
   @ApiProperty() id: string;
-  @ApiProperty() expenseId: string;
-  @ApiProperty() projectId: string;
+  @ApiProperty({type:String,nullable:true}) expenseId: string | null;
+  @ApiProperty({type:String,nullable:true}) generalExpenseId: string | null;
+  @ApiProperty({type:String,nullable:true}) projectId: string | null;
   @ApiProperty({type: String, nullable: true}) supplierId: string | null;
   @ApiProperty() description: string;
   @ApiProperty() dueDate: string;
@@ -42,3 +43,4 @@ export class PayableView {
 export class PayableList extends ListResponseDto<PayableView> {
   @ApiProperty({type:[PayableView]}) declare items: PayableView[];
 }
+

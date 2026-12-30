@@ -6,9 +6,11 @@ import { loadEnv } from '../config/env';
 
 @Module({
   controllers: [DocumentsController],
+  exports: [StorageService],
   providers: [
     { provide: StorageService, useFactory: () => new StorageService(loadEnv()) },
     DocumentsService,
   ],
 })
 export class DocumentsModule {}
+
