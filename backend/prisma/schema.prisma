@@ -28,6 +28,8 @@ enum Role {
 }
 
 model User {
+  financingEntries FinancingEntry[]
+  financings Financing[]
   recurrences RecurringExpense[] @relation("RecurringAuthor")
   stoppedRecurrences RecurringExpense[] @relation("RecurringStop")
   confirmedOccurrences ExpenseOccurrence[]
@@ -492,6 +494,7 @@ enum TreasuryAccountAction {
 }
 
 model TreasuryAccount {
+  financing Financing?
   movements TreasuryMovement[]
   opening TreasuryOperation?
   id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -567,6 +570,7 @@ model TreasuryMovement {
 }
 
 model Payable {
+  charge FinancingEntry?
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   expenseId String? @unique @map("expense_id") @db.Uuid
   expense Expense? @relation(fields:[expenseId],references:[id],onDelete:Restrict)
@@ -583,6 +587,7 @@ model Payable {
 }
 
 model PaymentApplication {
+  installment FinancingEntry?
   receipts GeneralReceipt[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   payableId String @map("payable_id") @db.Uuid
@@ -685,4 +690,55 @@ model ExpenseOccurrence {
   @@unique([recurringExpenseId,scheduledOn])
   @@index([scheduledOn,id])
   @@map("expense_occurrences")
+}
+
+enum FinancingKind {
+  CARD
+  CREDIT_LINE
+  BANK_LOAN
+  PERSONAL_LOAN
+}
+
+enum FinancingEntryKind {
+  STATEMENT
+  MSI
+  PRINCIPAL
+  INTEREST
+  FEE
+}
+
+model Financing {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId String @unique @db.Uuid @map("account_id")
+  account TreasuryAccount @relation(fields:[accountId], references:[id], onDelete:Restrict)
+  kind FinancingKind
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId], references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  entries FinancingEntry[]
+  @@map("financings")
+}
+
+model FinancingEntry {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  financingId String @db.Uuid @map("financing_id")
+  financing Financing @relation(fields:[financingId], references:[id],onDelete:Restrict)
+  kind FinancingEntryKind
+  clientRequestId String @unique @db.Uuid @map("client_request_id")
+  requestHash String @map("request_hash") @db.Char(64)
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId], references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  dueDate DateTime @db.Date @map("due_date")
+  cutoff DateTime? @db.Date
+  minimum Decimal? @db.Decimal(14,2)
+  amount Decimal @db.Decimal(14,2)
+  months Int @default(1)
+  payableId String? @unique @db.Uuid @map("payable_id")
+  payable Payable? @relation(fields:[payableId],references:[id],onDelete:Restrict)
+  applicationId String? @unique @db.Uuid @map("application_id")
+  application PaymentApplication? @relation(fields:[applicationId], references:[id],onDelete:Restrict)
+  @@unique([financingId,cutoff])
+  @@index([financingId,dueDate])
+  @@map("financing_entries")
 }

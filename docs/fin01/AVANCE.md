@@ -15,7 +15,7 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
-| FIN11 | Financiamientos | En análisis · alcance pendiente de aprobación |
+| FIN11 | Financiamientos | Implementado · en revisión |
 | FIN12 | Movimientos de socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
@@ -137,12 +137,21 @@ El [PR #11](https://github.com/Interactedia/ioter_taller/pull/11) se integró en
 
 ## FIN11 · Financiamientos
 
-Rama `feat/fin11-financing` creada desde `c471638d`. Análisis iniciado, sin implementación. FIN04 ya registra disposiciones y abonos. Según ADR-14, el pago de capital reduce la deuda y los intereses se registran por separado como gasto financiero. Evitar duplicar movimientos al vincular un financiamiento.
+El propietario aprobó los cinco escenarios con intereses manuales. La deuda vigente se calcula con los movimientos de FIN04. Los calendarios son informativos. No se suman entre sí ni al saldo, porque un corte puede incluir mensualidades de una compra ya registrada.
 
-### Decisiones pendientes del propietario
+### Captura en /api/v1/financings
 
-- ¿Qué préstamos deben incluirse además de tarjetas y líneas de crédito?
-- ¿Se capturan intereses del estado de cuenta o se calculan automáticamente?
-- ¿Se controlan corte, vencimiento, pago mínimo y pago para no generar intereses?
-- ¿Se incluyen compras a meses sin intereses?
-- ¿Los intereses se asignan a gastos generales, a proyectos o a ambos según el caso?
+1. ADMIN registra por POST una cuenta activa con apertura (accountId) y su tipo (kind). CARD usa una tarjeta. CREDIT_LINE, BANK_LOAN y PERSONAL_LOAN usan cada uno su propia cuenta CREDIT_LINE. Para un préstamo usar el límite autorizado y registrar la disposición por transferencia o la deuda histórica por apertura, una sola vez. El disponible técnico de una cuenta de préstamo no implica autorización para volver a disponer.
+2. ADMIN y FINANCE consultan GET /financings y GET /financings/{id}/entries con page y limit. El primero devuelve deuda y saldo a favor. El segundo pagina registros por primer vencimiento y muestra el calendario de cada plan. Los movimientos y comprobantes se consultan en sus rutas originales.
+3. Los siguientes POST bajo /financings/{id} requieren clientRequestId UUID. Reutilizarlo al reintentar la misma captura.
+
+| Ruta | Datos | Resultado |
+|---|---|---|
+| statements | cutoff, dueDate, minimum, noInterestPayment | Un corte por fecha y tarjeta. amount representa el pago para no generar intereses. |
+| installments | applicationId, months, dueDate | Compra a MSI desde una aplicación vigente de esa tarjeta. Primera mensualidad en dueDate, de 2 a 120 meses. Los centavos sobrantes se distribuyen desde la primera cuota. Se ajusta el día en meses cortos. |
+| principal | dueDate, amount | Un vencimiento de capital por registro para líneas y préstamos. |
+| charges | kind INTEREST o FEE, payableId | Clasifica el total de un gasto exclusivo de intereses o comisión. Registrar antes el gasto manual en FIN07 o FIN08 según corresponda a un proyecto o a administración. |
+
+Los abonos parciales y las liquidaciones anticipadas se registran en FIN04 mediante transferencia a la cuenta de deuda. El pago de capital no es gasto. El pago del interés sigue el flujo de la obligación original. Revertir la compra desactiva su calendario y anular el gasto desactiva su clasificación. Se conserva el historial.
+
+Sin cálculo automático de intereses, aplicación automática de pagos a cuotas, edición de cortes ni recálculo de calendarios por prepago. Para QA aislada ejecutar node qa/fin11.mjs tras desplegar las migraciones en la base de pruebas y preparar los cuatro usuarios de FIN10.
