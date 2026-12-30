@@ -15,8 +15,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
-| FIN11 | Financiamientos | Implementado · en revisión |
-| FIN12 | Movimientos de socios | Pendiente |
+| FIN11 | Financiamientos | Integrado · PR #12 |
+| FIN12 | Movimientos de socios | Implementado · en revisión |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -155,3 +155,39 @@ El propietario aprobó los cinco escenarios con intereses manuales. La deuda vig
 Los abonos parciales y las liquidaciones anticipadas se registran en FIN04 mediante transferencia a la cuenta de deuda. El pago de capital no es gasto. El pago del interés sigue el flujo de la obligación original. Revertir la compra desactiva su calendario y anular el gasto desactiva su clasificación. Se conserva el historial.
 
 Sin cálculo automático de intereses, aplicación automática de pagos a cuotas, edición de cortes ni recálculo de calendarios por prepago. Para QA aislada ejecutar node qa/fin11.mjs tras desplegar las migraciones en la base de pruebas y preparar los cuatro usuarios de FIN10.
+
+### Cierre de FIN11
+
+[PR #12](https://github.com/Interactedia/ioter_taller/pull/12) integrado en main con el commit b2cdab4. FIN02–11 y SIM-IOTER-01 pasaron en QA antes de la integración. Pendiente ensayo con histórico productivo.
+
+## FIN12 · Movimientos de socios
+
+Rama feat/fin12-shareholders. Backend en revisión, sin despliegue.
+
+### Controles de aceptación según ADR-15
+
+- Solo ADMIN puede registrar, consultar y revertir operaciones de socios. Verificar también las rutas generales de tesorería, los reintentos y las descargas.
+- FINANCE conserva el saldo global. Excluir originales y reversiones privados de los registros y del conteo paginado. No devolver motivos, identificadores, comprobantes ni referencias al socio. Reconocer que los saldos permiten inferir diferencias.
+- Probar una entrada y su reversión con los cuatro roles. Comprobar que la reversión genérica no permita eludir el permiso de origen y que el reintento no duplique el movimiento.
+- Comprobar que una operación sin fondos se rechace completa y que los movimientos ordinarios de FIN04 sigan visibles para los roles autorizados.
+
+### Operación para ADMIN
+
+Bajo /api/v1/shareholders, GET lista socios con paginación y el porcentaje total asignado. POST registra name, percentage y reason. POST /{id}/participation cambia percentage con reason. La suma puede ser inferior al 100% durante la captura. Para reasignar participación, reducir primero el porcentaje del cedente. Se guarda el porcentaje anterior, el nuevo, la fecha y el actor. Los cambios no modifican operaciones anteriores.
+
+GET /{id}/movements devuelve historial paginado y acumulados del socio para todas las páginas. POST en la misma ruta recibe clientRequestId UUID, accountId, occurredOn (AAAA-MM-DD en Mérida), reason, kind y amount positivo en MXN como cadena decimal. Usar una cuenta bancaria o caja activa con apertura. La dirección es relativa a la empresa.
+
+| Entrada | Salida | Tratamiento |
+|---|---|---|
+| CONTRIBUTION | WITHDRAWAL | Acumulados independientes de aportaciones y retiros por socio |
+| BORROW_FROM_PARTNER | REPAY_PARTNER | Capital que la empresa debe al socio |
+| COLLECT_PRINCIPAL | LEND_TO_PARTNER | Capital que el socio debe a la empresa |
+| INTEREST_RECEIVED | INTEREST_PAID | Interés efectivamente cobrado o pagado, capturado manualmente |
+
+No compensar los préstamos de sentidos opuestos. Un abono no puede exceder el capital pendiente al cierre de ningún día afectado. Los intereses no modifican capital. Registrar cada flujo una sola vez. Los retiros no reparten utilidades ni dependen del porcentaje. No se calcula devengo ni se importan saldos previos. Para saldos históricos, conciliar antes del corte sin duplicar las aperturas de tesorería.
+
+POST /{id}/movements/{op}/reverse requiere clientRequestId, occurredOn y reason. Genera una operación opuesta sin borrar el original. Para adjuntar un comprobante usar POST /movements/{op}/receipts con file multipart. Descargar con GET /movements/{op}/receipts/{receiptId}/download. Los comprobantes siguen disponibles tras la reversión y se excluyen del índice de documentos financieros.
+
+### QA
+
+Ejecutar node qa/fin12.mjs con la API compilada, Swagger, PostgreSQL 16 de QA sin socios previos, MinIO privado y los cuatro usuarios de FIN10. El escenario crea dos socios, comprueba el límite conjunto con escrituras simultáneas, mantiene ambos préstamos abiertos, verifica retiros y comprobantes y prueba las reversiones y los rechazos de acceso. No ejecutar sobre datos operativos.

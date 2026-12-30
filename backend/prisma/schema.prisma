@@ -28,6 +28,8 @@ enum Role {
 }
 
 model User {
+  shareChanges ShareChange[]
+  shareholderReceipts ShareholderReceipt[]
   financingEntries FinancingEntry[]
   financings Financing[]
   recurrences RecurringExpense[] @relation("RecurringAuthor")
@@ -537,6 +539,7 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  shareholderEntry ShareholderEntry?
   application PaymentApplication?
   payment Payment?
   reversalOfId String? @unique @db.Uuid @map("reversal_of_id")
@@ -741,4 +744,65 @@ model FinancingEntry {
   @@unique([financingId,cutoff])
   @@index([financingId,dueDate])
   @@map("financing_entries")
+}
+
+model Shareholder {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String @db.VarChar(120)
+  percentage Decimal @db.Decimal(5,2)
+  changes ShareChange[]
+  entries ShareholderEntry[]
+  @@map("shareholders")
+}
+
+model ShareChange {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shareholderId String @db.Uuid @map("shareholder_id")
+  shareholder Shareholder @relation(fields:[shareholderId],references:[id],onDelete:Restrict)
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  previous Decimal? @db.Decimal(5,2)
+  percentage Decimal @db.Decimal(5,2)
+  reason String @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([shareholderId,createdAt])
+  @@map("share_changes")
+}
+
+enum ShareholderKind {
+  CONTRIBUTION
+  WITHDRAWAL
+  BORROW_FROM_PARTNER
+  REPAY_PARTNER
+  LEND_TO_PARTNER
+  COLLECT_PRINCIPAL
+  INTEREST_PAID
+  INTEREST_RECEIVED
+}
+
+model ShareholderEntry {
+  operationId String @id @db.Uuid @map("operation_id")
+  operation TreasuryOperation @relation(fields:[operationId],references:[id],onDelete:Restrict)
+  shareholderId String @db.Uuid @map("shareholder_id")
+  shareholder Shareholder @relation(fields:[shareholderId],references:[id],onDelete:Restrict)
+  kind ShareholderKind
+  receipts ShareholderReceipt[]
+  @@index([shareholderId,kind])
+  @@map("shareholder_entries")
+}
+model ShareholderReceipt {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  operationId String @map("operation_id") @db.Uuid
+  entry ShareholderEntry @relation(fields:[operationId],references:[operationId],onDelete:Restrict)
+  objectKey String @unique @map("object_key") @db.VarChar(255)
+  originalName String @map("original_name") @db.VarChar(255)
+  contentType String @map("content_type") @db.VarChar(100)
+  sizeBytes Int @map("size_bytes")
+  sha256 String @db.Char(64)
+  status String @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation(fields:[createdBy],references:[id],onDelete:Restrict)
+  @@index([operationId])
+  @@map("shareholder_receipts")
 }
