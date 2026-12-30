@@ -28,6 +28,7 @@ enum Role {
 }
 
 model User {
+  collectionTerms CollectionTerm[]
   payrollCreated Payroll[] @relation("PayrollCreator")
   payrollVoided Payroll[] @relation("PayrollVoider")
   shareChanges ShareChange[]
@@ -110,6 +111,7 @@ model Customer {
 }
 
 model Project {
+  collectionTerms CollectionTerm[]
   id                    String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   folio                 BigInt                   @unique @default(dbgenerated("nextval('projects_folio_seq')")) @db.BigInt
   customerId            String                   @map("customer_id") @db.Uuid
@@ -834,4 +836,18 @@ model Payroll {
   operations TreasuryOperation[]
   @@index([workerId,startsOn,endsOn])
   @@map("payroll")
+}
+
+model CollectionTerm {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  project Project @relation(fields:[projectId],references:[id],onDelete:Restrict)
+  actorId String @map("actor_id") @db.Uuid
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  dueDate DateTime? @map("due_date") @db.Date
+  reason String @db.VarChar(500)
+  revision Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([projectId,revision])
+  @@map("collection_terms")
 }
