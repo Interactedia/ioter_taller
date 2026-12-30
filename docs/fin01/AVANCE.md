@@ -15,8 +15,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN08 | Gastos generales y comprobantes | Integrado · PR #9 |
 | FIN09 | Gastos recurrentes | Integrado · PR #10 |
 | FIN10 | Consulta financiera, comprobantes de abonos y conciliación | Integrado · PR #11 |
-| FIN11 | Financiamientos | Implementado · en revisión |
-| FIN12 | Movimientos de socios | Pendiente |
+| FIN11 | Financiamientos | Integrado · PR #12 |
+| FIN12 | Movimientos de socios | En análisis |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
@@ -155,3 +155,22 @@ El propietario aprobó los cinco escenarios con intereses manuales. La deuda vig
 Los abonos parciales y las liquidaciones anticipadas se registran en FIN04 mediante transferencia a la cuenta de deuda. El pago de capital no es gasto. El pago del interés sigue el flujo de la obligación original. Revertir la compra desactiva su calendario y anular el gasto desactiva su clasificación. Se conserva el historial.
 
 Sin cálculo automático de intereses, aplicación automática de pagos a cuotas, edición de cortes ni recálculo de calendarios por prepago. Para QA aislada ejecutar node qa/fin11.mjs tras desplegar las migraciones en la base de pruebas y preparar los cuatro usuarios de FIN10.
+
+### Cierre de FIN11
+
+[PR #12](https://github.com/Interactedia/ioter_taller/pull/12) integrado en main con el commit b2cdab4. FIN02–11 y SIM-IOTER-01 pasaron en QA antes de la integración. Pendiente ensayo con histórico productivo.
+
+## FIN12 · Movimientos de socios
+
+Rama feat/fin12-shareholders. Análisis inicial. No hay implementación todavía.
+
+### Controles de aceptación según ADR-15
+
+- Solo ADMIN puede registrar, consultar y revertir operaciones de socios. Verificar también las rutas generales de tesorería, los reintentos y las descargas.
+- FINANCE conserva el saldo global. Excluir originales y reversiones privados de los registros y del conteo paginado. No devolver motivos, identificadores, comprobantes ni referencias al socio. Reconocer que los saldos permiten inferir diferencias.
+- Probar una entrada y su reversión con los cuatro roles. Comprobar que la reversión genérica no permita eludir el permiso de origen y que el reintento no duplique el movimiento.
+- Comprobar que una operación sin fondos se rechace completa y que los movimientos ordinarios de FIN04 sigan visibles para los roles autorizados.
+
+### Propuesta pendiente de decisión
+
+Separar aportaciones y retiros de capital de los préstamos entre socios y empresa. Definir sentidos del préstamo, cuentas admitidas, saldo inicial por socio y necesidad de comprobantes antes de establecer contratos o migraciones.
