@@ -62,7 +62,7 @@ export class ExpensesController {
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ExpenseDto> {
-    const { expense, replayed } = await this.expenses.create(projectId, dto, request.user!.userId);
+    const { expense, replayed } = await this.expenses.create(projectId, dto, request.user!.userId, request.user!.role);
     response.status(replayed ? HttpStatus.OK : HttpStatus.CREATED);
     return expense;
   }
@@ -80,7 +80,7 @@ export class ExpensesController {
   }
 
   @Post('expenses/:id/mark-paid')
-  @RequirePermissions(Permission.ExpensesPay)
+  @RequirePermissions(Permission.ExpensesPay, Permission.PayablesWrite, Permission.TreasuryMovementsWrite)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Registra el pago total del gasto (ADMIN y FINANCE); no modifica importes ni duplica costo.',

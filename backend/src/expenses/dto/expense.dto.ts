@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsDateString,
+  IsDateString, ValidateIf,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,6 +13,22 @@ const MONEY_PATTERN = '^\\d+(\\.\\d{1,2})?$';
 const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 
 export class CreateExpenseDto {
+  @ApiPropertyOptional({ format: 'date', description: 'Vencimiento. Genera una obligación si queda saldo.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(DATE_PATTERN)
+  @IsDateString({ strict: true })
+  dueDate?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Cuenta de origen del pago.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  treasuryAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Abono inicial positivo. Sin importe, paidOn indica pago total.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^\d{1,12}(\.\d{1,2})?$/)
+  initialPayment?: string;
+
   @ApiProperty({ format: 'uuid', description: 'Clave de idempotencia, unica por tabla de gastos.' })
   @IsUUID()
   clientRequestId: string;
@@ -46,13 +62,13 @@ export class CreateExpenseDto {
 
   @ApiProperty({ format: 'date', description: 'Fecha operativa del gasto incurrido; no futura.' })
   @Matches(DATE_PATTERN)
-  @IsDateString()
+  @IsDateString({ strict: true })
   incurredOn: string;
 
-  @ApiPropertyOptional({ format: 'date', description: 'Fecha de pago total; no futura ni anterior al gasto.' })
-  @IsOptional()
+  @ApiPropertyOptional({ format: 'date', description: 'Fecha del primer pago; no futura ni anterior al gasto.' })
+  @ValidateIf((_, v) => v !== undefined)
   @Matches(DATE_PATTERN)
-  @IsDateString()
+  @IsDateString({ strict: true })
   paidOn?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Proveedor activo; opcional.' })
@@ -73,9 +89,19 @@ export class CreateExpenseDto {
 }
 
 export class MarkExpensePaidDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  treasuryAccountId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  clientRequestId?: string;
+
   @ApiProperty({ format: 'date', description: 'Fecha de pago total del gasto; no futura ni anterior al gasto.' })
   @Matches(DATE_PATTERN)
-  @IsDateString()
+  @IsDateString({ strict: true })
   paidOn: string;
 }
 
@@ -124,8 +150,14 @@ export class ExpenseDto {
   @ApiProperty({ format: 'date', nullable: true })
   paidOn: Date | null;
 
-  @ApiProperty({ description: 'Estado de pago derivado de paidOn.', enum: ['PENDING', 'PAID'] })
-  paymentStatus: 'PENDING' | 'PAID';
+  @ApiProperty({ enum: ['PENDING', 'PARTIAL', 'PAID'] })
+  paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID';
+
+  @ApiProperty({ type: String, nullable: true })
+  payableId: string | null;
+
+  @ApiProperty() paidAmount: string;
+  @ApiProperty() outstanding: string;
 
   @ApiProperty({ format: 'uuid', nullable: true, description: 'Usuario que registro el pago.' })
   paidRecordedBy: string | null;

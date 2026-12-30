@@ -1,4 +1,4 @@
-# IOTER · Mapa de avance al presentar FIN06
+# IOTER · Mapa de avance al presentar FIN07
 
 La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospuesta. FIN corresponde al backend de administración financiera. Integrado significa incorporado a main, sin implicar despliegue.
 
@@ -10,8 +10,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN03 | Apertura, historial, saldos y tarjetas con saldo a favor | Integrado · PR #4 |
 | FIN04 | Transferencias, disposiciones, pagos y reversiones | Integrado · PR #5 |
 | FIN05 | Cobros de proyectos vinculados a cuentas | Integrado · PR #6 |
-| FIN06 | Obligaciones y pagos parciales | En revisión |
-| FIN07–09 | Gastos de proyecto, generales y recurrentes | Pendiente |
+| FIN06 | Obligaciones y pagos parciales | Integrado · PR #7 |
+| FIN07 | Integración de gastos de proyecto | En revisión |
+| FIN08–09 | Gastos generales y recurrentes | Pendiente |
 | FIN10–12 | Documentos, financiamientos y socios | Pendiente |
 | FIN13–17 | Nómina, productividad, cartera, mantenimiento recurrente e IVA | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
@@ -39,4 +40,32 @@ POST /api/v1/payables/{id}/payments recibe accountId, amount positivo en texto, 
 
 El estado PENDING, PARTIAL o PAID y el indicador independiente overdue se calculan al consultar. Si hay saldo pendiente, paidOn queda vacío. No marcar como pagado por la ruta anterior un gasto incorporado. Para anularlo se deben revertir sus pagos vigentes. Las obligaciones de gastos anulados salen de la cartera activa.
 
-FIN07 cubrirá la integración del alta de gastos y la transición del flujo anterior. El frontend financiero y las obligaciones sin proyecto siguen pendientes. Para probar, ejecutar qa/fin06.mjs después de FIN05 en QA aislado con las mismas variables.
+El frontend financiero y las obligaciones sin proyecto siguen pendientes. Para probar, ejecutar qa/fin06.mjs después de FIN05 en QA aislado con las mismas variables.
+
+## FIN07 · Gastos de proyecto
+
+POST /api/v1/projects/{projectId}/expenses conserva clientRequestId. Los importes son cadenas decimales MXN. Solo ADMIN y FINANCE registran términos y pagos. Tras el corte se requiere cuenta para pagar.
+
+| Escenario | Campos adicionales | Resultado |
+|---|---|---|
+| Pago completo | paidOn, treasuryAccountId | Salida por el bruto y obligación liquidada |
+| Abono | paidOn, treasuryAccountId, initialPayment, dueDate | Salida por el abono y obligación por el saldo |
+| A crédito | dueDate | Obligación pendiente sin movimiento |
+| Captura pendiente de clasificación | Ninguno | Gasto sin vencimiento, fuera de la cartera hasta incorporarlo vía FIN06 |
+
+No inferir vencimientos para gastos sin términos. Conciliar pendientes sin clasificar antes de usar el reporte de cartera. El supervisor conserva esta captura. Para compras liquidadas sin plazo explícito se usa la fecha de pago como vencimiento técnico.
+
+POST /api/v1/expenses/{id}/mark-paid recibe paidOn, treasuryAccountId y clientRequestId. Liquida solo el saldo pendiente. Las anulaciones de abonos se hacen desde FIN06. Un gasto con pagos vigentes no se anula directamente. El frontend debe incorporar PARTIAL y los nuevos campos antes de activar el corte.
+
+### Prueba de aceptación de negocio
+
+Ejecutar qa/fin07.mjs en QA aislado tras FIN06. Con un gasto de 5 000 más 800 recuperables, comparar los siguientes importes con registros independientes.
+
+| Paso | Banco | Caja | Pagado | Pendiente | Costo |
+|---|---:|---:|---:|---:|---:|
+| Abonar 2 000 desde banco | 18 000 | 20 000 | 2 000 | 3 800 | 5 000 |
+| Liquidar desde caja | 18 000 | 16 200 | 5 800 | 0 | 5 000 |
+| Revertir liquidación | 18 000 | 20 000 | 2 000 | 3 800 | 5 000 |
+
+Antes de producción, repetir por interfaz con usuarios operativos. Contrastar una semana de operaciones con recibos, estados de cuenta y arqueo de caja. Resolver toda diferencia y probar restauración y migraciones completas en una copia aislada.
+

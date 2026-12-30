@@ -88,7 +88,7 @@ export class PayablesService {
     return { items: rows.map(view), total, page, limit };
   }
 
-  async post(id: string, input: ApplyPayment | ReverseInput, actorId: string, applicationId?: string) {
+  async post(id: string, input: ApplyPayment | ReverseInput, actorId: string, applicationId?: string, parent?: Tx) {
     const { clientRequestId, reason } = input;
     const payment = input instanceof ApplyPayment ? input : undefined;
     const requested = payment && new Prisma.Decimal(payment.amount);
@@ -106,8 +106,7 @@ export class PayablesService {
       }
       return prior ? this.get(id, tx) : null;
     };
-    try {
-      return await this.prisma.$transaction(async tx => {
+    const execute = async (tx: Tx) => {
         const source = await tx.payable.findUnique({ where: { id }, select: { expenseId: true } });
         if (!source) throw AppException.notFound();
         const expense = await lockSource(tx, source.expenseId, Boolean(applicationId));
@@ -142,7 +141,10 @@ export class PayablesService {
           paidOn, paidRecordedBy: paidOn ? actorId : null, paidRecordedAt: paidOn ? new Date() : null,
         } });
         return view(updated);
-      });
+    };
+    if (parent) return execute(parent);
+    try {
+      return await this.prisma.$transaction(execute);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const previous = await replay(this.prisma);
