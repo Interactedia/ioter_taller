@@ -95,3 +95,8 @@ API-D08: autorización por operación y campo; API-D09: agregaciones en PostgreS
 Operations: {countsByStatus, overdueCount, upcomingCount}; atraso ACTIVE/ON_HOLD con dueDate anterior a hoy local; próximas entregas ACTIVE/ON_HOLD desde hoy hasta hoy+7 días inclusive. El listado /projects aporta el avance por proyecto. Finance: {projectCount,saleAmount,saleTax,saleTotal,collected,receivable,directCost,projectedCost,projectedMarginAmount,missingEstimateCount}; filtra customerId/status, defecto ACTIVE/ON_HOLD/DELIVERED; proyectados null si falta estimación de cualquier proyecto seleccionado. Workforce: {minutes,totalEntries,byWorker,byProject}; from/to por workedOn inclusivo; agregar laborCost solo A/F. Los grupos contienen ID, minutes y, si autorizado, laborCost. No mezclar cartera con movimientos por periodo. Los importes usan cadenas decimales.
 
 **Cierre documental:** 1.2.0 — incorporación de D-U07-01 y D-U07-02 (2026-12-17) sobre la ratificación integral del 2026-12-15. No acredita implementación ni ejecución de QA.
+
+
+## Extensión FIN17 · IVA administrativo
+
+Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md); reutilizan permisos financieros y las reglas de actor, fecha, idempotencia y reversión. ADMIN confirma conciliaciones de históricos, ajustes y vínculo de pagos manuales.

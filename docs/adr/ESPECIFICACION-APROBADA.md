@@ -369,6 +369,11 @@ CancelItem y ReopenStage: reason obligatorio. UpdateItem: name?, description?, w
 **Cierre documental:** 1.0.0 — ratificación integral y armonización del 2026-12-15. No acredita implementación ni ejecución de QA.
 
 
+## Extensión FIN17 · IVA administrativo
+
+La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasificación de compras, asignaciones por abono, ajustes manuales y liquidaciones administrativas de IVA. Los saldos y totales del reporte son derivados, no persistidos. Véanse los contratos en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
+
+
 ---
 
 # ADR-06 — API REST
@@ -470,6 +475,11 @@ Operations: {countsByStatus, overdueCount, upcomingCount}; atraso ACTIVE/ON_HOLD
 **Cierre documental:** 1.2.0 — incorporación de D-U07-01 y D-U07-02 (2026-12-17) sobre la ratificación integral del 2026-12-15. No acredita implementación ni ejecución de QA.
 
 
+## Extensión FIN17 · IVA administrativo
+
+Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md); reutilizan permisos financieros y las reglas de actor, fecha, idempotencia y reversión. ADMIN confirma conciliaciones de históricos, ajustes y vínculo de pagos manuales.
+
+
 ---
 
 # ADR-07 — Reglas de negocio
@@ -540,6 +550,11 @@ Estimación pendiente y presupuesto son entradas opcionales; si faltan, sus indi
 RN-D01 avance manual; D02 etapas paralelas; D03 neto e impuesto separado; D04 sin sobrepagos; D05 categorías editables; D06 cierre manual ADMIN; D07 costos incurridos; D08 protección financiera en DELIVERED: solo se actualiza la estimación de costo restante y toda presencia de precio, impuesto o presupuesto se rechaza completa, sin aplicación parcial, con permisos por rol sin cambios; D09 reapertura a producción DELIVERED→ACTIVE solo ADMIN y con motivo obligatorio, registrada como evento con actor y fecha e historial íntegro; las reglas de reapertura desde CLOSED no cambian. Estado financiero derivado: PAID si saldo cero, UNPAID si saldo positivo sin cobros, PARTIAL en otro caso. No existe OVERPAID. Toda modificación de negocio en CLOSED se rechaza salvo reapertura ADMIN. En CANCELLED no se admiten nuevos movimientos; historial permanece. No se anula dinero efectivamente recibido para simular reembolso.
 
 **Cierre documental:** 1.2.0 — incorporación de D-U07-01 y D-U07-02 (2026-12-17) sobre la ratificación integral del 2026-12-15. No acredita implementación ni ejecución de QA.
+
+
+## Extensión FIN17 · IVA administrativo
+
+FIN17 amplía la guardia de cambio de saleAmount/saleTax: además del total comercial, cada componente debe cubrir lo asignado a cobros vigentes. Los cobros históricos sin asignación se concilian antes de capturas nuevas o cambios de precio/IVA de ese proyecto. No se recalcula la asignación histórica por cambiar el precio. La clasificación de compras no modifica costos históricos ni la contabilidad fiscal; conservar revisiones y mostrar datos incompletos. Ver [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
 
 
 ---

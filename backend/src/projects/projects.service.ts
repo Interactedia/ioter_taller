@@ -1,3 +1,4 @@
+import { saleComponents } from '../vat/allocation';
 import { Injectable } from '@nestjs/common';
 import { Prisma, ProjectStatus, Role } from '@prisma/client';
 import { financialStatusOf, FinancialStatus } from '../common/financial';
@@ -500,6 +501,11 @@ export class ProjectsService {
         );
       }
 
+      if (before.saleAmount !== undefined || before.saleTax !== undefined) {
+        const assigned = await saleComponents(tx, id);
+        if (!assigned.unknown.isZero() || next.saleTax.lt(assigned.vat) || next.saleAmount.lt(assigned.net))
+          throw AppException.conflict('VAT_COMPONENT_INVALID', 'Concilia el IVA histórico o conserva los componentes ya cobrados.');
+      }
       const updated = await tx.project.update({
         where: { id },
         data: {

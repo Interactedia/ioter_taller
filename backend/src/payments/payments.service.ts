@@ -1,3 +1,4 @@
+import { newSaleVat } from '../vat/allocation';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { recordReceipt, reverseReceipt } from './payment-treasury';
@@ -141,6 +142,7 @@ export class PaymentsService {
         );
       }
 
+      const vatAmount = await newSaleVat(tx, projectId, amount, project.saleAmount, project.saleTax);
       const id = randomUUID();
       const treasuryOperationId = await recordReceipt(tx, dto.treasuryAccountId, dto.paidOn, amount, actorId, id);
       const created = await tx.payment.create({
@@ -156,6 +158,7 @@ export class PaymentsService {
           clientRequestId: dto.clientRequestId,
           requestHash: hash,
           createdBy: actorId,
+          vatAllocation: { create: { vatAmount, actorId, reason: "Asignación al registrar cobro" } },
         },
       });
       return { payment: this.toDto(created), replayed: false };

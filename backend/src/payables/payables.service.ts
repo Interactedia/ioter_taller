@@ -1,3 +1,4 @@
+import { allocateNewPurchase } from '../vat/allocation';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -141,11 +142,12 @@ export class PayablesService {
           throw AppException.conflict('PAYABLE_ACCOUNT_INVALID', 'Cuenta o fecha no disponible para este gasto.');
         }
         await checkPosition(tx, account, input.occurredOn, delta);
-        await tx.treasuryOperation.create({ data: {
+        const operation = await tx.treasuryOperation.create({ data: {
           clientRequestId, requestHash, actorId, reason, occurredOn, reversalOfId: original?.operationId,
           movements: { create: { accountId, amount: delta } },
           application: original ? undefined : { create: { payableId: id, amount: requested! } },
-        } });
+        }, include: { application: true } });
+        if (operation.application) await allocateNewPurchase(tx, id, operation.application.id);
         const updated = await tx.payable.findUniqueOrThrow({ where: { id }, include: payableInclude });
         const result = totals(updated);
         const paidOn = result.outstanding.isZero()

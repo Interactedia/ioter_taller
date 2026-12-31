@@ -1,3 +1,4 @@
+import { VatModule } from './vat/vat.module';
 import { PayablesModule } from './payables/payables.module';
 import { TreasuryAccountsModule } from './treasury-accounts/treasury-accounts.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
@@ -37,6 +38,7 @@ import { WorkersModule } from './workers/workers.module';
     DashboardModule,
     TreasuryAccountsModule,
     PayablesModule,
+    VatModule,
     HealthModule,
   ],
   providers: [

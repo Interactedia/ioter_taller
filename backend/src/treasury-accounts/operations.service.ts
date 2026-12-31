@@ -69,6 +69,8 @@ export class OperationsService {
         for (const id of lines.map(l => l.accountId).sort()) {
           await tx.$queryRaw`SELECT id FROM treasury_accounts WHERE id = ${id}::uuid FOR UPDATE`;
         }
+        if (original && await tx.vatSettlement.findUnique({ where: { operationId: original.id } }))
+          throw AppException.conflict('USE_VAT_REVERSAL', 'Revierte el pago de IVA en su módulo.');
         const prior = await replay(tx);
         if (prior) return prior;
         if (reversalOfId && await tx.treasuryOperation.findUnique({ where: { reversalOfId } })) throw conflict();

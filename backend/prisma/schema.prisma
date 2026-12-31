@@ -28,6 +28,10 @@ enum Role {
 }
 
 model User {
+  vatSales VatSaleAllocation[]
+  vatClassifications VatPurchaseClassification[]
+  vatAdjustments VatAdjustment[]
+  linkedVatSettlements VatSettlement[]
   maintenanceCreated MaintenanceContract[] @relation("MaintenanceCreator")
   maintenanceStopped MaintenanceContract[] @relation("MaintenanceStopper")
   collectionTerms CollectionTerm[]
@@ -157,6 +161,7 @@ enum PaymentMethod {
 }
 
 model Payment {
+  vatAllocation VatSaleAllocation?
   treasuryOperationId String? @unique @db.Uuid @map("treasury_operation_id")
   treasuryOperation TreasuryOperation? @relation(fields:[treasuryOperationId], references:[id], onDelete:Restrict)
   id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -421,6 +426,7 @@ model Supplier {
 }
 
 model Expense {
+  vatClassifications VatPurchaseClassification[]
   payable Payable?
   id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId          String          @map("project_id") @db.Uuid
@@ -548,6 +554,7 @@ model TreasuryCutover {
 }
 
 model TreasuryOperation {
+  vatSettlement VatSettlement?
   payrollId String? @db.Uuid @map("payroll_id")
   payroll Payroll? @relation(fields:[payrollId], references:[id],onDelete:Restrict)
   @@index([payrollId])
@@ -602,6 +609,7 @@ model Payable {
 }
 
 model PaymentApplication {
+  vatAllocations VatPurchaseAllocation[]
   installment FinancingEntry?
   receipts GeneralReceipt[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -616,6 +624,7 @@ model PaymentApplication {
 }
 
 model GeneralExpense {
+  vatClassifications VatPurchaseClassification[]
   occurrence ExpenseOccurrence?
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   categoryId String @map("category_id") @db.Uuid
@@ -892,4 +901,77 @@ model MaintenancePeriod {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@unique([contractId,scheduledOn])
   @@map("maintenance_periods")
+}
+
+model VatSaleAllocation {
+  paymentId String @id @map("payment_id") @db.Uuid
+  payment Payment @relation(fields:[paymentId], references:[id], onDelete:Restrict)
+  vatAmount Decimal @map("vat_amount") @db.Decimal(14,2)
+  actorId String @map("actor_id") @db.Uuid
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  reason String @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("vat_sale_allocations")
+}
+
+model VatPurchaseClassification {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId String? @map("expense_id") @db.Uuid
+  expense Expense? @relation(fields:[expenseId], references:[id], onDelete:Restrict)
+  generalExpenseId String? @map("general_expense_id") @db.Uuid
+  generalExpense GeneralExpense? @relation(fields:[generalExpenseId], references:[id], onDelete:Restrict)
+  revision Int
+  vatAmount Decimal @map("vat_amount") @db.Decimal(14,2)
+  nonRecoverableVat Decimal @map("non_recoverable_vat") @db.Decimal(14,2)
+  validated Boolean
+  reason String @db.VarChar(500)
+  reference String @db.VarChar(200)
+  actorId String @map("actor_id") @db.Uuid
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  allocations VatPurchaseAllocation[]
+  @@unique([expenseId,revision])
+  @@unique([generalExpenseId,revision])
+  @@map("vat_purchase_classifications")
+}
+
+model VatPurchaseAllocation {
+  classificationId String @map("classification_id") @db.Uuid
+  classification VatPurchaseClassification @relation(fields:[classificationId], references:[id], onDelete:Restrict)
+  applicationId String @map("application_id") @db.Uuid
+  application PaymentApplication @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+  vatAmount Decimal @map("vat_amount") @db.Decimal(14,2)
+  nonRecoverableVat Decimal @map("non_recoverable_vat") @db.Decimal(14,2)
+  @@id([classificationId,applicationId])
+  @@map("vat_purchase_allocations")
+}
+
+model VatAdjustment {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientRequestId String @unique @map("client_request_id") @db.Uuid
+  requestHash String @map("request_hash") @db.Char(64)
+  period DateTime @db.Date
+  kind String @db.VarChar(30)
+  amount Decimal @db.Decimal(14,2)
+  reason String @db.VarChar(500)
+  reference String @db.VarChar(200)
+  actorId String @map("actor_id") @db.Uuid
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([period])
+  @@map("vat_adjustments")
+}
+
+model VatSettlement {
+  operationId String @id @map("operation_id") @db.Uuid
+  operation TreasuryOperation @relation(fields:[operationId], references:[id], onDelete:Restrict)
+  period DateTime @db.Date
+  reference String @db.VarChar(200)
+  linkedBy String? @map("linked_by") @db.Uuid
+  linker User? @relation(fields:[linkedBy], references:[id], onDelete:Restrict)
+  linkReason String? @map("link_reason") @db.VarChar(500)
+  linkedAt DateTime @default(now()) @map("linked_at") @db.Timestamptz(6)
+  @@unique([period,reference])
+  @@index([period])
+  @@map("vat_settlements")
 }

@@ -71,3 +71,8 @@ PATCH de catálogos y tareas limitado a campos editables de creación, sin IDs n
 CancelItem y ReopenStage: reason obligatorio. UpdateItem: name?, description?, weight?. UpdateTemplate: name?, description?. ReplaceTemplateStages: stages con name, weight, position. ReopenProject usa TransitionProject con reason. FinancialStatus: UNPAID, PARTIAL, PAID (total cero se considera PAID). El resumen incluye currentDirectMarginAmount y finalMarginAmount (este último solo CLOSED). Los campos de dashboard se definen en ADR-06.
 
 **Cierre documental:** 1.0.0 — ratificación integral y armonización del 2026-12-15. No acredita implementación ni ejecución de QA.
+
+
+## Extensión FIN17 · IVA administrativo
+
+La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasificación de compras, asignaciones por abono, ajustes manuales y liquidaciones administrativas de IVA. Los saldos y totales del reporte son derivados, no persistidos. Véanse los contratos en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
