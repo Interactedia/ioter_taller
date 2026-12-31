@@ -20,8 +20,8 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN13 | Nómina administrativa | Integrado · PR #14 |
 | FIN14 | Comparación de nómina y horas por proyecto | Integrado · PR #15 |
 | FIN15 | Cartera y cuentas por cobrar | Integrado · PR #16 |
-| FIN16 | Contratos de mantenimiento y proyectos por periodo | En revisión · QA funcional local PASS |
-| FIN17 | IVA administrativo | Pendiente |
+| FIN16 | Contratos de mantenimiento y proyectos por periodo | Integrado · PR #17 · 9969e004 |
+| FIN17 | IVA administrativo | Diseño propuesto · [reglas y QA](FIN17-IVA-ADMINISTRATIVO.md) |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
