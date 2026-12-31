@@ -26,7 +26,7 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN19 | Estado de resultados administrativo | Integrado · PR #20 · adcd8b11 · [reglas y QA](FIN19-RESULTADOS-ADMINISTRATIVOS.md) |
 | FIN20 | Punto de equilibrio mensual | Integrado · PR #21 · f52038e0 · [reglas y QA](FIN20-PUNTO-EQUILIBRIO.md) |
 | FIN21 | Dashboard ejecutivo | Integrado · PR #22 · e32ab07a · [indicadores y QA](FIN21-DASHBOARD-EJECUTIVO.md) |
-| FIN22 | QA integral | [En curso](FIN22-QA-INTEGRAL.md) |
+| FIN22 | QA integral | [QA local aprobada](FIN22-QA-INTEGRAL.md) |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
 ## Alcance de FIN04

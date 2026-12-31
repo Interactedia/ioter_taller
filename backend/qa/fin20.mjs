@@ -55,6 +55,11 @@ try {
   const actorId = (await db.user.findFirstOrThrow({ where: { role: 'ADMIN' } })).id;
   const createdBy = actorId,
     key = () => ({ clientRequestId: randomUUID(), requestHash: 'a'.repeat(64) });
+  assert.equal(
+    await db.project.count(),
+    0,
+    'FIN20 requires an isolated QA database. Run FIN19 and FIN20 on separate fresh databases.',
+  );
   const customerId = (await db.customer.create({ data: { name: prefix } })).id;
   const categoryId = (await db.expenseCategory.create({ data: { name: prefix } })).id;
   const project = async (status, saleAmount) =>
