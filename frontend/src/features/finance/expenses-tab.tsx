@@ -1,4 +1,5 @@
 "use client";
+import {AccountSelect} from "./account-select";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,11 +48,13 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
   const [dialog, setDialog] = useState<{ expense: Expense; kind: "void" | "paid" } | null>(null);
   const [reason, setReason] = useState("");
   const [paidOn, setPaidOn] = useState(meridaToday());
+  const [paymentKey,setPaymentKey]=useState("");
+  const [payAccount,setPayAccount]=useState("");
   const [actionError, setActionError] = useState<unknown>(null);
   const [note, setNote] = useState<string | null>(null);
   const today = meridaToday();
 
-  if (expenses.isPending) return <Spinner label="Cargando gastos…" />;
+  if (!hideList && expenses.isPending) return <Spinner label="Cargando gastos…" />;
   if (expenses.isError) return <ApiErrorNotice error={expenses.error} />;
 
   const list = expenses.data?.items ?? [];
@@ -66,7 +69,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
         await voidExpense.mutateAsync({ id: dialog.expense.id, reason: reason.trim() });
         setNote("Gasto anulado. El costo directo se recalculó en el backend.");
       } else {
-        await markPaid.mutateAsync({ id: dialog.expense.id, paidOn });
+        await markPaid.mutateAsync({ id: dialog.expense.id, paidOn,clientRequestId:payAccount?paymentKey:undefined,treasuryAccountId:payAccount||undefined });
         setNote("Gasto marcado como pagado.");
       }
       setDialog(null);
@@ -87,6 +90,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
       )}
       {canWrite && (
         <CreateExpenseForm
+          canPay={canPay}
           projectId={projectId}
           items={items}
           suppliers={suppliers.data?.items ?? []}
@@ -110,16 +114,16 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
                 ) : x.paymentStatus === "PAID" ? (
                   <Badge tone="success">Pagado</Badge>
                 ) : (
-                  <Badge tone="warning">Pendiente</Badge>
+                  <Badge tone="warning">{x.paymentStatus==="PARTIAL"?"Parcial · saldo "+moneyText(x.outstanding):"Pendiente"}</Badge>
                 )}
               </td>
               <td className="px-3 py-2 text-right">
                 {x.voidedAt ? null : (
                   <span className="flex flex-wrap justify-end gap-1">
-                    {canPay && x.paymentStatus === "PENDING" && (
+                    {canPay && x.paymentStatus !== "PAID" && (
                       <Button
                         variant="outline"
-                        onClick={() => { setDialog({ expense: x, kind: "paid" }); setPaidOn(today); setActionError(null); }}
+                        onClick={() => { setPayAccount("");setPaymentKey(newClientRequestId());setDialog({ expense: x, kind: "paid" }); setPaidOn(today); setActionError(null); }}
                         data-testid={`expense-pay-${x.id}`}
                       >
                         <CircleCheck size={14} aria-hidden />
@@ -147,7 +151,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
         <Panel
           className="max-w-xl"
           title={dialog.kind === "void" ? "Anular gasto" : "Marcar gasto como pagado"}
-          description={dialog.kind === "void" ? "Motivo obligatorio; el registro se conserva (no se elimina)." : "Registra el pago total; no modifica importes."}
+          description={dialog.kind === "void" ? "Motivo obligatorio; el registro se conserva (no se elimina)." : "Liquida el saldo pendiente de este gasto."}
           bodyClassName="space-y-3"
         >
           {actionError ? <ApiErrorNotice error={actionError} /> : null}
@@ -156,6 +160,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-testid="expense-void-reason" />
             </Field>
           ) : (
+            <><AccountSelect value={payAccount} onChange={setPayAccount}/>
             <Field label="Fecha de pago" hint="No futura ni anterior al gasto">
               <DateInput
                 data-testid="expense-paidon-input"
@@ -163,7 +168,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
                 max={today}
                 onChange={(iso) => setPaidOn(iso)}
               />
-            </Field>
+            </Field></>
           )}
           <div className="flex flex-wrap gap-2">
             <Button
@@ -210,13 +215,15 @@ const createExpenseSchema = z
   });
 type CreateExpenseForm = z.infer<typeof createExpenseSchema>;
 
-function CreateExpenseForm({ projectId, items, suppliers, categories }: {
+function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {canPay:boolean;
   projectId: string;
   items: { id: string; name: string }[];
   suppliers: { id: string; name: string }[];
   categories: { id: string; name: string }[];
 }) {
   const create = useCreateExpense(projectId);
+  const [requestId,setRequestId]=useState("");
+  const [account,setAccount]=useState(""); const [due,setDue]=useState("");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState<string | null>(null);
@@ -240,8 +247,9 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
     setError(null);
     try {
       await create.mutateAsync({
-        clientRequestId: newClientRequestId(),
+        clientRequestId: requestId,
         categoryId: values.categoryId,
+        treasuryAccountId: values.paid ? account||undefined:undefined,dueDate:!values.paid?due||undefined:undefined,
         description: values.description,
         netAmount: values.netAmount,
         taxAmount: values.taxAmount,
@@ -254,6 +262,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
         ...(values.reference ? { reference: values.reference } : {}),
       });
       reset();
+      setAccount("");setDue("");
       setOpen(false);
       setCreated("Gasto registrado. El resumen financiero se actualizó.");
     } catch (e) {
@@ -266,7 +275,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
       <div className="space-y-2">
         {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="expense-created-note">{created}</SuccessNote>}
-        <Button variant="outline" onClick={() => { setCreated(null); setOpen(true); }} data-testid="expenses-new">
+        <Button variant="outline" onClick={() => { setRequestId(newClientRequestId()); setCreated(null); setOpen(true); }} data-testid="expenses-new">
           <Plus size={16} aria-hidden />
           Registrar gasto
         </Button>
@@ -331,9 +340,10 @@ function CreateExpenseForm({ projectId, items, suppliers, categories }: {
             onChange={(iso) => setValue("incurredOn", iso, { shouldValidate: true })}
           />
         </Field>
+        {canPay && (paid?<AccountSelect value={account} onChange={setAccount}/>:<Field label="Vencimiento para cuentas por pagar"><DateInput value={due} onChange={setDue}/></Field>)}
         <Field label="¿El gasto ya fue pagado?" htmlFor="expense-paid-toggle">
           <Select
-            id="expense-paid-toggle"
+            disabled={!canPay} id="expense-paid-toggle"
             data-testid="expense-paid-toggle"
             value={paid ? "yes" : "no"}
             onChange={(e) => {
