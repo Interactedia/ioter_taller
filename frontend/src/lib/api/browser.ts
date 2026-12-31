@@ -191,6 +191,7 @@ export const browserApi = {
       }),
   },
   dashboard: {
+    executive: (period: string) => request<unknown>("/api/dashboard/executive" + (period ? "?period=" + encodeURIComponent(period) : "")),
     operations: () => request<unknown>("/api/dashboard/operations"),
     finance: (query = "") => request<unknown>(`/api/dashboard/finance${query}`),
     workforce: (query = "") => request<unknown>(`/api/dashboard/workforce${query}`),

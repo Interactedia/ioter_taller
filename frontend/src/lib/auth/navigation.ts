@@ -44,6 +44,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly string[]> = {
     "expense-categories:write",
     "expense-categories:archive",
     "dashboard:finance",
+    "dashboard:executive:read",
     "payments:read",
     "payments:write",
     "payments:void",
@@ -87,6 +88,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/projects", label: "Proyectos", permission: "projects:read" },
   { href: "/workers", label: "Trabajadores", permission: "workers:read" },
   { href: "/catalogs", label: "Catálogos", permission: "suppliers:read" },
+  { href: "/finance", label: "Finanzas", permission: "dashboard:executive:read" },
   { href: "/admin", label: "Administración", permission: "users:read" },
 ];
 
