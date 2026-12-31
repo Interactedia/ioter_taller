@@ -69,7 +69,7 @@ function simulate(
   }
 }
 
-function project(opening: string, today: string, days: number, events: Event[], vat: Vat) {
+export function project(opening: string, today: string, days: number, events: Event[], vat: Vat) {
   let cash = new D(opening),
     reserve = vat.reduce((sum, v) => sum.plus(v.pending), new D(0));
   const initialReserve = reserve.toFixed(2);
@@ -166,19 +166,7 @@ export class ForecastService {
         }
         const vat = await vatPeriods(tx, cut.startsOn, today);
         const rows = await pending(tx, end);
-        const events: Event[] = rows.map((r) => {
-          const income = r.kind === 'RECEIVABLE';
-          const date = r.date && r.date < today ? (income ? null : today) : r.date;
-          return {
-            key: r.kind + '/' + r.id,
-            kind: r.kind,
-            originalDate: r.date,
-            date,
-            amount: r.amount?.toFixed(2) ?? null,
-            direction: income ? 'IN' : 'OUT',
-            simulated: false,
-          };
-        });
+        const events = baseEvents(rows, today);
         simulate(events, items, accounts, vat, today, end);
         const unscheduled = events.filter((e) => !e.date || e.amount === null);
         const outside = events.filter((e) => e.date && e.date > end && e.amount !== null);
@@ -207,4 +195,20 @@ export class ForecastService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 },
     );
   }
+}
+
+export function baseEvents(rows: Awaited<ReturnType<typeof pending>>, today: string): Event[] {
+  return rows.map((r) => {
+    const income = r.kind === 'RECEIVABLE';
+    const date = r.date && r.date < today ? (income ? null : today) : r.date;
+    return {
+      key: r.kind + '/' + r.id,
+      kind: r.kind,
+      originalDate: r.date,
+      date,
+      amount: r.amount?.toFixed(2) ?? null,
+      direction: income ? 'IN' : 'OUT',
+      simulated: false,
+    };
+  });
 }

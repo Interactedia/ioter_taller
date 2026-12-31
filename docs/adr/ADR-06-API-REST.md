@@ -112,3 +112,7 @@ GET /management-results?period=AAAA-MM admite page y limit, compara contra el me
 ## FIN20 · Punto de equilibrio
 
 GET /break-even y POST /break-even/simulate calculan el equilibrio histórico y la planificación. GET y POST /break-even/rules consultan el historial y crean revisiones. Solo ADMIN. Contrato y límites en [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
+
+## FIN21 — Dashboard ejecutivo
+
+GET /api/v1/dashboard/executive?period=AAAA-MM. Solo ADMIN, sin caché. El mes es opcional y no admite fechas futuras.

@@ -36,7 +36,7 @@ type Split = {
 };
 const empty: Split = { fixed: zero, variable: zero, exceptional: zero, rule: null, unknown: false };
 type Data = Awaited<ReturnType<typeof ledger>>;
-async function classify(tx: Prisma.TransactionClient, data: Data, end: Date) {
+export async function classify(tx: Prisma.TransactionClient, data: Data, end: Date) {
   const rules = await tx.costRule.findMany({ orderBy: [{ period: 'desc' }, { revision: 'desc' }] });
   const categories = new Map(
     [
@@ -111,14 +111,14 @@ async function classify(tx: Prisma.TransactionClient, data: Data, end: Date) {
   }
   return { parts, paySplit };
 }
-function calculate(
+export function calculate(
   data: Data,
   classes: Awaited<ReturnType<typeof classify>>,
   period: string,
   today: string,
   target: string,
+  result = summarize(data,period,today).summary,
 ) {
-  const result = summarize(data, period, today).summary;
   let fixed = zero,
     variable = zero,
     exceptional = zero,

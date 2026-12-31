@@ -177,13 +177,18 @@ export class VatService {
   }
 
   async report(query:VatQuery){
+    return this.db.$transaction(tx=>vatReport(tx,query),{isolationLevel:'RepeatableRead'});
+  }
+}
+
+export async function vatReport(tx:Tx,query:VatQuery){
     const start=periodDate(query.period),end=new Date(start);end.setUTCMonth(end.getUTCMonth()+1);
     const page=query.page??1,limit=query.limit??25;
     const filtered=Boolean(query.projectId||query.supplierId);
     const cte=vatEvents(start,end,query);
     type Totals={collected:Prisma.Decimal,base:Prisma.Decimal,paid:Prisma.Decimal,nonrecoverable:Prisma.Decimal,potential:Prisma.Decimal,
       validated:Prisma.Decimal,unknownSales:Prisma.Decimal,unknownPurchases:Prisma.Decimal,unknownTax:Prisma.Decimal,reviewCount:number,lateCount:number,total:number};
-    return this.db.$transaction(async tx=>{
+
       const [t]=await tx.$queryRaw<Totals[]>`${cte} SELECT
         COALESCE(sum(sign*vat) FILTER(WHERE kind='SALE'),0) AS collected,
         COALESCE(sum(sign*(gross-vat)) FILTER(WHERE kind='SALE'),0) AS base,
@@ -233,8 +238,6 @@ export class VatService {
         settlements:settlements.map(s=>({id:s.operationId,reference:s.reference,amount:money(s.operation.movements[0].amount.negated()),occurredOn:day(s.operation.occurredOn),
           actorId:s.operation.actorId,reason:s.operation.reason,reversalId:s.operation.reversal?.id??null,reversedOn:s.operation.reversal?day(s.operation.reversal.occurredOn):null,
           linkedBy:s.linkedBy,linkReason:s.linkReason,linkedAt:s.linkedAt})),needsReview:t.reviewCount>0||t.lateCount>0||portfolio.unknown>0};
-    },{isolationLevel:'RepeatableRead'});
-  }
 }
 
 export function vatEvents(start:Date,end:Date,query:Pick<VatQuery,'projectId'|'supplierId'>={}){

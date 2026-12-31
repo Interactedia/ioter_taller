@@ -1,6 +1,6 @@
 # FIN21 — Dashboard ejecutivo de IOTER
 
-Propuesta de backend para ratificación. Base main f52038e0. Una empresa, MXN y America/Merida. La interfaz financiera y FIN22 quedan fuera de esta unidad.
+Backend aprobado e implementado. Base main f52038e0. Una empresa, MXN y America/Merida. La interfaz financiera y FIN22 quedan fuera de esta unidad.
 
 ## Preguntas de dirección en orden de prioridad
 
@@ -11,7 +11,7 @@ Propuesta de backend para ratificación. Base main f52038e0. Una empresa, MXN y 
 5. ¿Se alcanzó el equilibrio? Mostrar contribución, tasa, costos fijos y variables, umbral, faltante o excedente y margen de seguridad de FIN20. Si hay bloqueos mostrar únicamente estimación identificada y motivos. Para el mes en curso informar avance provisional sin declarar una pérdida definitiva ni extrapolar ventas. Contribución no positiva y ventas cero conservan sus causas distintas.
 6. ¿Qué cifras faltan por conciliar? Resumir pendientes de IVA FIN17, aperturas, nómina sin cobertura, historial de entrega, clasificaciones y diferencia de conciliación FIN20. Conservar estado de cada bloque, conteos y destino de revisión. Una cifra desconocida nunca se sustituye por cero.
 
-## Contrato recomendado
+## Contrato
 
 GET /api/v1/dashboard/executive?period=AAAA-MM. Mes opcional, por defecto el local actual. Rechazar periodos futuros. El parámetro solo afecta resultados, equilibrio y desglose mensual de IVA. Tesorería, cartera, compromisos, reserva acumulada y proyección siempre reflejan la consulta actual. Incluir asOf, today, period, projectionEnd y estado por sección. No reconstruir saldos históricos con datos de hoy.
 
@@ -24,7 +24,7 @@ Solo ADMIN mediante permiso explícito de lectura. Mantener intactas las rutas e
 - Revisión por datos faltantes o contradictorios. Si una estimación presenta déficit y además está incompleta, mostrar ambas señales. No declarar situación favorable por ausencia de datos.
 - Un aviso por causa y horizonte, sin duplicar el primer déficit en las ventanas anidadas. Orden estable por prioridad, fecha y código. Los avisos son informativos, sin correos ni pagos automáticos.
 
-## Diez escenarios propuestos para QA
+## Diez escenarios validados
 
 | Caso | Comprobación |
 |---|---|
@@ -39,4 +39,6 @@ Solo ADMIN mediante permiso explícito de lectura. Mantener intactas las rutas e
 | 9. Horas sin cobertura, IVA en revisión y posible déficit | Advertencias simultáneas y trazables, sin datos personales |
 | 10. Sin sesión, cuatro roles y consultas repetidas | 401, tres rechazos 403, ADMIN 200, permisos anteriores intactos y sin movimientos nuevos |
 
-Validar por HTTP en NestJS y PostgreSQL 16 con comparación contra fuentes y regresiones afectadas. Esta entrega es documental.
+Los diez escenarios pasaron mediante HTTP en NestJS y PostgreSQL 16. Ejecutar `node qa/fin21.mjs` desde backend con la API local, una base ioter_taller_qa recién migrada y los cuatro roles de QA. El script genera datos sintéticos que permanecen en la base de pruebas.
+
+La respuesta agrupa cartera y compromisos en dos campos, `receivables` y `obligations`. Los demás indicadores se consultan en `liquidity`, `projection`, `results`, `equilibrium` y `vat`. Las alertas se ordenan por prioridad (IMMEDIATE, ATTENTION, REVIEW), fecha y código. El día de consulta cuenta como día 1. La revisión del IVA de un mes histórico se informa sin modificar la disponibilidad actual.

@@ -1,3 +1,5 @@
+import {ExecutiveService,ExecutiveQuery} from './executive.service';
+import {Header} from '@nestjs/common';
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedRequest } from '../common/authenticated-request';
@@ -18,7 +20,10 @@ import { DashboardService } from './dashboard.service';
 @ApiBearerAuth()
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService) {}
+  constructor(private readonly dashboard: DashboardService, private readonly executive:ExecutiveService) {}
+  @Get('executive') @RequirePermissions(Permission.ExecutiveRead) @Header('Cache-Control','private, no-store')
+  @ApiOperation({summary:'ADMIN. Liquidez actual, proyección de 91 días y resultados del mes seleccionado.'})
+  overview(@Query() q:ExecutiveQuery){return this.executive.read(q.period)}
 
   @Get('operations')
   @RequirePermissions(Permission.DashboardOperationsRead)

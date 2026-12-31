@@ -17,6 +17,7 @@ export async function treasury(tx: Tx) {
   const missing = accounts.filter((a) => !a.opening && !a.archivedAt).map((a) => a.id);
   const assets = accounts.filter((a) => a.opening && (a.type === 'CASH' || a.type === 'BANK'));
   const cash = assets.reduce((total, a) => total.plus(balances.get(a.id) ?? 0), new D(0));
+  const balanceOf=(type:string)=>assets.filter(a=>a.type===type).reduce((v,a)=>v.plus(balances.get(a.id)??0),new D(0)).toFixed(2);
   const debts = accounts
     .filter((a) => a.opening && ['CARD', 'CREDIT_LINE'].includes(a.type))
     .map((a) => {
@@ -48,7 +49,7 @@ export async function treasury(tx: Tx) {
     minimum: e.minimum?.toFixed(2) ?? null,
     installments: schedule(e),
   }));
-  return { missing, opening: assets.length ? cash.toFixed(2) : null, debts, candidates };
+  return { bank:balanceOf('BANK'),cashOnHand:balanceOf('CASH'), missing, opening: assets.length ? cash.toFixed(2) : null, debts, candidates };
 }
 
 type Row = { kind: string; id: string; date: string | null; amount: Prisma.Decimal | null };
