@@ -1,8 +1,8 @@
 # FIN17 — IVA administrativo · propuesta de reglas
 
-Estado: PROPUESTO, pendiente de ratificación de reglas financieras antes de implementar.
+Estado: APROBADO por el propietario para implementación.
 Base: main 9969e004 (FIN16 integrado). MXN; fechas operativas America/Merida.
-No modifica ADR aprobados ni representa determinación, declaración o asesoría fiscal.
+Extensión administrativa de ADR-05/06/07, 14 y 15. No representa determinación, declaración o asesoría fiscal.
 
 ## Objetivo
 
@@ -50,3 +50,32 @@ Ejemplo mensual sin históricos ni ajustes: venta 100000 + 16000 con cobro 58000
 ## Plan de ejecución una vez ratificado
 
 A. Contratos de dato y migración no destructiva de snapshots/registro de clasificación y conciliación; mantener APIs anteriores compatibles, sin backfill inventado. B. Lecturas mensuales, detalle y ajustes/pago manual. C. QA real PostgreSQL 16 con escenarios anteriores, pruebas de regresión FIN03–09, FIN15 y FIN16 afectadas; no declarar VERIFIED sin ejecutar. Actualizar ADR-05/06/07 y extensión financiera solo tras aprobación del propietario.
+
+
+## Contratos implementados
+
+Todas las rutas bajo `/api/v1/administrative-vat`. Campo period AAAA-MM, moneda MXN, fechas operativas de Mérida.
+
+| Método/ruta | Permisos | Datos/efecto |
+|---|---|---|
+| GET / | ADMIN/FINANCE | period, projectId?, supplierId?, page?, limit?. Resumen, detalle paginado de movimientos, ajustes y liquidaciones del periodo. Los filtros excluyen ajustes/pagos globales; no usar el subconjunto como reserva global. |
+| POST /sales/{paymentId}/reconcile | ADMIN | vatAmount, reason, reference. Vincula la asignación explícita de un cobro histórico; no mueve tesorería. |
+| GET /purchases/{PROJECT o GENERAL}/{id}/classifications | ADMIN/FINANCE | Historial de revisiones; el informe usa la última revisión, con actor y fecha. |
+| POST /purchases/{PROJECT o GENERAL}/{id}/classifications | ADMIN/FINANCE | revision (0 inicial), vatAmount, nonRecoverableVat, validated, reason, reference. La revisión siguiente conserva asignaciones de la anterior. |
+| POST /adjustments | ADMIN | clientRequestId, period, kind (IVA_WITHHELD, PRIOR_BALANCE, OTHER), amount con signo, reason, reference. Corrección por otro ajuste firmado. |
+| POST /settlements | ADMIN/FINANCE | clientRequestId, accountId, period, amount positivo, occurredOn, reason, reference. Registra solamente hechos reales, una salida de banco/caja por pago. |
+| POST /settlements/{operationId}/reverse | ADMIN/FINANCE | clientRequestId, occurredOn, reason. Compensa el original, no se revierte vía ruta genérica. |
+| POST /settlements/{operationId}/link | ADMIN | period, reason, reference. Vincula una salida manual elegible sin duplicar efectivo. |
+
+Las asignaciones de venta nuevas son atómicas con Payment. Se rechazan pagos nuevos y cambios de precio/IVA de proyectos con cobros vigentes sin asignación hasta conciliar dichos cobros; no se deduce retrospectivamente la tasa. El cálculo proporcional usa el remanente y asigna el último centavo al liquidar. Las asignaciones de compras clasificadas son atómicas con PaymentApplication; un gasto aún no clasificado sigue el flujo existente y presenta importe/impuesto estimado sin validar, sin reducir reserva. Para gastos ya clasificados se usa el último historial, pero una revisión conserva los valores anteriores, recalcula con evidencia y puede actualizar el reporte de un mes previo (aviso lateCount); no hay cierre fiscal endurecido. Referencias de pago al SAT únicas dentro de cada periodo. `vatCollected`, `validatedRecoverable`, `reserve`, `satPaid` y `administrativePending` son cadenas decimales derivadas. `needsReview` debe verse en la futura interfaz. No se presenta un histórico sin asignación como reserva definitiva. El resumen de cartera de IVA es la foto actual, no la cartera al cierre del periodo histórico.
+
+QA: `node qa/fin17.mjs` con NestJS compilado, Swagger, PostgreSQL 16 y cuatro sesiones en ioter_taller_qa. Usa solo datos propios; simula un cobro legado quitando la asignación de esa fixture. No utiliza MinIO, porque no prueba descarga/validación fiscal de CFDI. Los comprobantes se revisan administrativamente mediante la referencia capturada.
+
+## Resultado QA — 2026-12-30
+
+Estado: VERIFIED en entorno QA aislado; pendiente aprobación y merge, no OPERATIVE.
+- PostgreSQL 16.13, instalación limpia: 21/21 migraciones aplicadas, health ready.
+- Prisma validate/generate, TypeScript typecheck y Nest build: PASS.
+- FIN17 HTTP real: PASS en dos ejecuciones sobre bases limpias, incluyendo snapshots, cambios de precio, conciliación histórica, clasificación/revisión, parcialidades, tarjeta, reversiones, centavos, cuatro roles, ajustes, pago SAT y vinculación concurrente idempotente.
+- Regresiones HTTP FIN03, FIN04, FIN05/FIN15, FIN06, FIN07, FIN09 y FIN16: PASS. El caso negativo de cliente archivado FIN16 generó el error esperado y completó PASS.
+- No ejecutado: QA integral U10, MinIO/CFDI, frontend, despliegue ni datos reales de producción. Antes de operar, definir corte y conciliar históricos con administración y contador.
