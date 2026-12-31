@@ -100,3 +100,7 @@ Operations: {countsByStatus, overdueCount, upcomingCount}; atraso ACTIVE/ON_HOLD
 ## Extensión FIN17 · IVA administrativo
 
 Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md); reutilizan permisos financieros y las reglas de actor, fecha, idempotencia y reversión. ADMIN confirma conciliaciones de históricos, ajustes y vínculo de pagos manuales.
+
+## Extensión FIN18 · Flujo proyectado
+
+GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (ADMIN). HTTP 200, respuestas privadas sin caché, fecha local de Mérida, MXN decimal como texto. HTTP 400 para origen inválido, importe excesivo o repetido y fecha fuera del horizonte. [Contrato y escenarios](../fin01/FIN18-FLUJO-PROYECTADO.md).

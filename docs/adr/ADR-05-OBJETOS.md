@@ -76,3 +76,7 @@ CancelItem y ReopenStage: reason obligatorio. UpdateItem: name?, description?, w
 ## Extensión FIN17 · IVA administrativo
 
 La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasificación de compras, asignaciones por abono, ajustes manuales y liquidaciones administrativas de IVA. Los saldos y totales del reporte son derivados, no persistidos. Véanse los contratos en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
+
+## Extensión FIN18 · Flujo proyectado
+
+La proyección es una lectura consistente de tesorería y obligaciones. Los eventos incluyen origen, vencimiento original, fecha proyectada, dirección, monto y marca de simulación. Las hipótesis viven en la solicitud. Sin persistencia, tablas nuevas ni cambios en la cartera. [Contrato](../fin01/FIN18-FLUJO-PROYECTADO.md).

@@ -373,6 +373,10 @@ CancelItem y ReopenStage: reason obligatorio. UpdateItem: name?, description?, w
 
 La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasificación de compras, asignaciones por abono, ajustes manuales y liquidaciones administrativas de IVA. Los saldos y totales del reporte son derivados, no persistidos. Véanse los contratos en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
 
+## Extensión FIN18 · Flujo proyectado
+
+La proyección es una lectura consistente de tesorería y obligaciones. Los eventos incluyen origen, vencimiento original, fecha proyectada, dirección, monto y marca de simulación. Las hipótesis viven en la solicitud. Sin persistencia, tablas nuevas ni cambios en la cartera. [Contrato](../fin01/FIN18-FLUJO-PROYECTADO.md).
+
 
 ---
 
@@ -479,6 +483,10 @@ Operations: {countsByStatus, overdueCount, upcomingCount}; atraso ACTIVE/ON_HOLD
 
 Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md); reutilizan permisos financieros y las reglas de actor, fecha, idempotencia y reversión. ADMIN confirma conciliaciones de históricos, ajustes y vínculo de pagos manuales.
 
+## Extensión FIN18 · Flujo proyectado
+
+GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (ADMIN). HTTP 200, respuestas privadas sin caché, fecha local de Mérida, MXN decimal como texto. HTTP 400 para origen inválido, importe excesivo o repetido y fecha fuera del horizonte. [Contrato y escenarios](../fin01/FIN18-FLUJO-PROYECTADO.md).
+
 
 ---
 
@@ -555,6 +563,10 @@ RN-D01 avance manual; D02 etapas paralelas; D03 neto e impuesto separado; D04 si
 ## Extensión FIN17 · IVA administrativo
 
 FIN17 amplía la guardia de cambio de saleAmount/saleTax: además del total comercial, cada componente debe cubrir lo asignado a cobros vigentes. Los cobros históricos sin asignación se concilian antes de capturas nuevas o cambios de precio/IVA de ese proyecto. No se recalcula la asignación histórica por cambiar el precio. La clasificación de compras no modifica costos históricos ni la contabilidad fiscal; conservar revisiones y mostrar datos incompletos. Ver [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
+
+## Extensión FIN18 · Flujo proyectado
+
+Horizonte móvil de 13 semanas. Cobros vencidos y sin fecha pendientes de reprogramación, salidas vencidas al primer día. Crédito separado de efectivo. Reserva de FIN17 por periodo desde el mes del corte. La salida simulada al SAT libera la porción correspondiente. Los abonos de deuda se confirman por cuenta manualmente para evitar sumar corte y MSI. Ver [FIN18](../fin01/FIN18-FLUJO-PROYECTADO.md).
 
 
 ---
@@ -1747,3 +1759,7 @@ Conservar los cuatro roles de ADR-03. El rol de una persona se asigna de manera 
 Registrar actor, fecha UTC, fecha operativa si aplica, recurso, acción y motivo de apertura, archivo, corrección o reversión. Conservar valores previos y posteriores de cambios de catálogo. Excluir secretos, credenciales y números completos de tarjeta.
 
 En QA validar cada ruta con cuatro sesiones y sin sesión. Esperar 401 sin sesión y 403 sin permiso antes de consultar el recurso. Confirmar ausencia de escritura ante rechazo, incluso con solicitudes repetidas. Revisar datos anidados y cambio de sesión en el mismo navegador.
+
+## Extensión FIN18 · Flujo proyectado
+
+El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y simulación. Ambas incluyen información privada de nómina y posibles movimientos de socios. Restringir toda la respuesta antes de calcular, con HTTP 401 sin sesión y 403 para los demás roles. Conservar los permisos de las consultas previas.

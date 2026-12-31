@@ -11,13 +11,13 @@ type Tx = Prisma.TransactionClient;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const today = () =>
   new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Merida' }).format(new Date()));
-function following(r: RecurringExpense) {
+export function following(r: RecurringExpense) {
   const year = r.nextOn.getUTCFullYear(),
     month = r.nextOn.getUTCMonth() + r.intervalMonths;
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   return new Date(Date.UTC(year, month, Math.min(last, r.startsOn.getUTCDate())));
 }
-function due(date: Date, days: number) {
+export function due(date: Date, days: number) {
   const d = new Date(date);
   d.setUTCDate(d.getUTCDate() + days);
   return day(d);

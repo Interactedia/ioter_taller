@@ -5,6 +5,7 @@ import { Role } from '@prisma/client';
  * Solo se declaran permisos con operacion implementada; cada unidad agrega los suyos.
  */
 export const Permission = {
+  ForecastRead: 'cash-forecast:read',
   PayrollRead: 'payroll:read',
   PayrollWrite: 'payroll:write',
   ShareholderRead: 'shareholder:read',
@@ -65,6 +66,7 @@ export type Permission = (typeof Permission)[keyof typeof Permission];
 
 export const RolePermissions: Record<Role, readonly Permission[]> = {
   ADMIN: [
+    Permission.ForecastRead,
     Permission.PayrollRead,
     Permission.PayrollWrite,
     Permission.ShareholderRead,

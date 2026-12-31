@@ -9,7 +9,7 @@ import { Register, Charge, Statement, Principal, Msi } from './financing.dto';
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const invalid = () =>
   Err.badRequest('FINANCING_INVALID', 'Datos incompatibles con el financiamiento o su origen.');
-function schedule(row: FinancingEntry) {
+export function schedule(row: FinancingEntry) {
   // Keep the original day across short months. Distribute leftover cents first.
   const cents = row.amount.mul(100),
     base = cents.dividedToIntegerBy(row.months),

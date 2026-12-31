@@ -180,9 +180,67 @@ export class VatService {
     const start=periodDate(query.period),end=new Date(start);end.setUTCMonth(end.getUTCMonth()+1);
     const page=query.page??1,limit=query.limit??25;
     const filtered=Boolean(query.projectId||query.supplierId);
+    const cte=vatEvents(start,end,query);
+    type Totals={collected:Prisma.Decimal,base:Prisma.Decimal,paid:Prisma.Decimal,nonrecoverable:Prisma.Decimal,potential:Prisma.Decimal,
+      validated:Prisma.Decimal,unknownSales:Prisma.Decimal,unknownPurchases:Prisma.Decimal,unknownTax:Prisma.Decimal,reviewCount:number,lateCount:number,total:number};
+    return this.db.$transaction(async tx=>{
+      const [t]=await tx.$queryRaw<Totals[]>`${cte} SELECT
+        COALESCE(sum(sign*vat) FILTER(WHERE kind='SALE'),0) AS collected,
+        COALESCE(sum(sign*(gross-vat)) FILTER(WHERE kind='SALE'),0) AS base,
+        COALESCE(sum(sign*vat) FILTER(WHERE kind<>'SALE'),0) AS paid,
+        COALESCE(sum(sign*nonrecoverable) FILTER(WHERE kind<>'SALE'),0) AS nonrecoverable,
+        COALESCE(sum(sign*(vat-nonrecoverable)) FILTER(WHERE kind<>'SALE'),0) AS potential,
+        COALESCE(sum(sign*(vat-nonrecoverable)) FILTER(WHERE kind<>'SALE' AND validated),0) AS validated,
+        COALESCE(sum(sign*gross) FILTER(WHERE kind='SALE' AND vat IS NULL),0) AS "unknownSales",
+        COALESCE(sum(sign*gross) FILTER(WHERE kind<>'SALE' AND vat IS NULL),0) AS "unknownPurchases",
+        COALESCE(sum(sign*unclassified_tax) FILTER(WHERE kind<>'SALE'),0) AS "unknownTax",
+        count(*) FILTER(WHERE vat IS NULL OR NOT validated)::int AS "reviewCount",
+        count(*) FILTER(WHERE (posted_at AT TIME ZONE 'America/Merida')::date>=${day(end)}::date OR
+          (reviewed_at AT TIME ZONE 'America/Merida')::date>=${day(end)}::date)::int AS "lateCount",
+        count(*)::int AS total FROM selected`;
+      const items=await tx.$queryRaw`${cte} SELECT kind,source_id AS "sourceId",project_id AS "projectId",supplier_id AS "supplierId",
+        event_id AS "eventId",occurred_on::text AS "occurredOn",posted_at AS "postedAt",reviewed_at AS "reviewedAt",reviewed_by AS "reviewedBy",review_reason AS "reviewReason",review_reference AS "reviewReference",sign,
+        (sign*gross)::numeric(24,2)::text gross,(sign*vat)::numeric(24,2)::text vat,
+        (sign*nonrecoverable)::numeric(24,2)::text AS "nonRecoverableVat",validated,revision,
+        (sign*unclassified_tax)::numeric(24,2)::text AS "unclassifiedTax"
+        FROM selected ORDER BY occurred_on,event_id,sign LIMIT ${limit} OFFSET ${(page-1)*limit}`;
+      const adjustmentRows=filtered?[]:await tx.vatAdjustment.findMany({where:{period:start},orderBy:{createdAt:'asc'}});
+      const adjustment=adjustmentRows.reduce((sum,a)=>sum.plus(a.amount),D(0));
+      const settlements=filtered?[]:await tx.vatSettlement.findMany({where:{period:start},include:{operation:{include:{movements:true,reversal:true}}}});
+      const settled=settlements.reduce((sum,s)=>sum.plus(s.operation.reversal?0:s.operation.movements[0].amount.negated()),D(0));
+      const estimate=t.collected.minus(t.validated).plus(adjustment);
+      const reserve=Prisma.Decimal.max(0,estimate);
+      const [portfolio]=await tx.$queryRaw<{contracted:Prisma.Decimal,pending:Prisma.Decimal,unknown:number}[]>`
+        WITH active AS (
+          SELECT p.id,p.sale_tax,COALESCE(sum(a.vat_amount),0) AS collected,
+            count(pay.id) FILTER(WHERE a.payment_id IS NULL) AS unknown
+          FROM projects p LEFT JOIN payments pay ON pay.project_id=p.id AND pay.voided_at IS NULL
+          LEFT JOIN vat_sale_allocations a ON a.payment_id=pay.id
+          WHERE p.status IN ('ACTIVE','ON_HOLD','DELIVERED') ${query.projectId?Prisma.sql`AND p.id=${query.projectId}::uuid`:Prisma.empty}
+          GROUP BY p.id,p.sale_tax
+        ) SELECT COALESCE(sum(sale_tax),0) contracted,COALESCE(sum(sale_tax-collected),0) pending,
+          count(*) FILTER(WHERE unknown>0)::int unknown FROM active`;
+      return {period:query.period,asOf:new Date(),page,limit,total:t.total,items,filtered,
+        vatCollected:money(t.collected),collectedBase:money(t.base),vatPaid:money(t.paid),nonRecoverableVat:money(t.nonrecoverable),
+        potentialRecoverable:money(t.potential),validatedRecoverable:money(t.validated),unallocatedReceipts:money(t.unknownSales),
+        unclassifiedPurchases:money(t.unknownPurchases),estimatedUnclassifiedTax:money(t.unknownTax),reviewCount:t.reviewCount,lateCount:t.lateCount,
+        currentContractedVat:query.supplierId?null:money(portfolio.contracted),
+        currentPendingVat:query.supplierId||portfolio.unknown?null:money(portfolio.pending),
+        currentPortfolioUnallocatedProjects:query.supplierId?null:portfolio.unknown,
+        adjustments:adjustmentRows.map(a=>({id:a.id,kind:a.kind,amount:money(a.amount),reason:a.reason,reference:a.reference,actorId:a.actorId,createdAt:a.createdAt})),
+        adjustmentTotal:money(adjustment),estimate:money(estimate),reserve:money(reserve),estimatedExcess:money(Prisma.Decimal.max(0,estimate.negated())),
+        satPaid:money(settled),administrativePending:filtered?null:money(Prisma.Decimal.max(0,reserve.minus(settled))),
+        settlements:settlements.map(s=>({id:s.operationId,reference:s.reference,amount:money(s.operation.movements[0].amount.negated()),occurredOn:day(s.operation.occurredOn),
+          actorId:s.operation.actorId,reason:s.operation.reason,reversalId:s.operation.reversal?.id??null,reversedOn:s.operation.reversal?day(s.operation.reversal.occurredOn):null,
+          linkedBy:s.linkedBy,linkReason:s.linkReason,linkedAt:s.linkedAt})),needsReview:t.reviewCount>0||t.lateCount>0||portfolio.unknown>0};
+    },{isolationLevel:'RepeatableRead'});
+  }
+}
+
+export function vatEvents(start:Date,end:Date,query:Pick<VatQuery,'projectId'|'supplierId'>={}){
     // One event per original/reversal; purchase classification is the latest audited revision.
     // Purchase and sale sources are deliberately disjoint from treasury-only movements.
-    const cte=Prisma.sql`
+    return Prisma.sql`
     WITH sources AS (
       SELECT 'PROJECT'::text AS kind,e.id,e.project_id,e.supplier_id,e.net_amount,e.tax_amount,e.paid_on,e.voided_at,coalesce(e.paid_recorded_at,e.created_at) AS created_at,
         p.id AS payable_id FROM expenses e LEFT JOIN payables p ON p.expense_id=e.id
@@ -235,62 +293,8 @@ export class VatService {
     ), events AS (
       SELECT * FROM sales UNION ALL SELECT * FROM purchase_base
     ), selected AS (
-      SELECT * FROM events WHERE occurred_on>=${start}::date AND occurred_on<${end}::date
+      SELECT * FROM events WHERE occurred_on>=${day(start)}::date AND occurred_on<${day(end)}::date
       ${query.projectId?Prisma.sql`AND project_id=${query.projectId}::uuid`:Prisma.empty}
       ${query.supplierId?Prisma.sql`AND supplier_id=${query.supplierId}::uuid`:Prisma.empty}
     )`;
-    type Totals={collected:Prisma.Decimal,base:Prisma.Decimal,paid:Prisma.Decimal,nonrecoverable:Prisma.Decimal,potential:Prisma.Decimal,
-      validated:Prisma.Decimal,unknownSales:Prisma.Decimal,unknownPurchases:Prisma.Decimal,unknownTax:Prisma.Decimal,reviewCount:number,lateCount:number,total:number};
-    return this.db.$transaction(async tx=>{
-      const [t]=await tx.$queryRaw<Totals[]>`${cte} SELECT
-        COALESCE(sum(sign*vat) FILTER(WHERE kind='SALE'),0) AS collected,
-        COALESCE(sum(sign*(gross-vat)) FILTER(WHERE kind='SALE'),0) AS base,
-        COALESCE(sum(sign*vat) FILTER(WHERE kind<>'SALE'),0) AS paid,
-        COALESCE(sum(sign*nonrecoverable) FILTER(WHERE kind<>'SALE'),0) AS nonrecoverable,
-        COALESCE(sum(sign*(vat-nonrecoverable)) FILTER(WHERE kind<>'SALE'),0) AS potential,
-        COALESCE(sum(sign*(vat-nonrecoverable)) FILTER(WHERE kind<>'SALE' AND validated),0) AS validated,
-        COALESCE(sum(sign*gross) FILTER(WHERE kind='SALE' AND vat IS NULL),0) AS "unknownSales",
-        COALESCE(sum(sign*gross) FILTER(WHERE kind<>'SALE' AND vat IS NULL),0) AS "unknownPurchases",
-        COALESCE(sum(sign*unclassified_tax) FILTER(WHERE kind<>'SALE'),0) AS "unknownTax",
-        count(*) FILTER(WHERE vat IS NULL OR NOT validated)::int AS "reviewCount",
-        count(*) FILTER(WHERE (posted_at AT TIME ZONE 'America/Merida')::date>=${end}::date OR
-          (reviewed_at AT TIME ZONE 'America/Merida')::date>=${end}::date)::int AS "lateCount",
-        count(*)::int AS total FROM selected`;
-      const items=await tx.$queryRaw`${cte} SELECT kind,source_id AS "sourceId",project_id AS "projectId",supplier_id AS "supplierId",
-        event_id AS "eventId",occurred_on::text AS "occurredOn",posted_at AS "postedAt",reviewed_at AS "reviewedAt",reviewed_by AS "reviewedBy",review_reason AS "reviewReason",review_reference AS "reviewReference",sign,
-        (sign*gross)::numeric(24,2)::text gross,(sign*vat)::numeric(24,2)::text vat,
-        (sign*nonrecoverable)::numeric(24,2)::text AS "nonRecoverableVat",validated,revision,
-        (sign*unclassified_tax)::numeric(24,2)::text AS "unclassifiedTax"
-        FROM selected ORDER BY occurred_on,event_id,sign LIMIT ${limit} OFFSET ${(page-1)*limit}`;
-      const adjustmentRows=filtered?[]:await tx.vatAdjustment.findMany({where:{period:start},orderBy:{createdAt:'asc'}});
-      const adjustment=adjustmentRows.reduce((sum,a)=>sum.plus(a.amount),D(0));
-      const settlements=filtered?[]:await tx.vatSettlement.findMany({where:{period:start},include:{operation:{include:{movements:true,reversal:true}}}});
-      const settled=settlements.reduce((sum,s)=>sum.plus(s.operation.reversal?0:s.operation.movements[0].amount.negated()),D(0));
-      const estimate=t.collected.minus(t.validated).plus(adjustment);
-      const reserve=Prisma.Decimal.max(0,estimate);
-      const [portfolio]=await tx.$queryRaw<{contracted:Prisma.Decimal,pending:Prisma.Decimal,unknown:number}[]>`
-        WITH active AS (
-          SELECT p.id,p.sale_tax,COALESCE(sum(a.vat_amount),0) AS collected,
-            count(pay.id) FILTER(WHERE a.payment_id IS NULL) AS unknown
-          FROM projects p LEFT JOIN payments pay ON pay.project_id=p.id AND pay.voided_at IS NULL
-          LEFT JOIN vat_sale_allocations a ON a.payment_id=pay.id
-          WHERE p.status IN ('ACTIVE','ON_HOLD','DELIVERED') ${query.projectId?Prisma.sql`AND p.id=${query.projectId}::uuid`:Prisma.empty}
-          GROUP BY p.id,p.sale_tax
-        ) SELECT COALESCE(sum(sale_tax),0) contracted,COALESCE(sum(sale_tax-collected),0) pending,
-          count(*) FILTER(WHERE unknown>0)::int unknown FROM active`;
-      return {period:query.period,asOf:new Date(),page,limit,total:t.total,items,filtered,
-        vatCollected:money(t.collected),collectedBase:money(t.base),vatPaid:money(t.paid),nonRecoverableVat:money(t.nonrecoverable),
-        potentialRecoverable:money(t.potential),validatedRecoverable:money(t.validated),unallocatedReceipts:money(t.unknownSales),
-        unclassifiedPurchases:money(t.unknownPurchases),estimatedUnclassifiedTax:money(t.unknownTax),reviewCount:t.reviewCount,lateCount:t.lateCount,
-        currentContractedVat:query.supplierId?null:money(portfolio.contracted),
-        currentPendingVat:query.supplierId||portfolio.unknown?null:money(portfolio.pending),
-        currentPortfolioUnallocatedProjects:query.supplierId?null:portfolio.unknown,
-        adjustments:adjustmentRows.map(a=>({id:a.id,kind:a.kind,amount:money(a.amount),reason:a.reason,reference:a.reference,actorId:a.actorId,createdAt:a.createdAt})),
-        adjustmentTotal:money(adjustment),estimate:money(estimate),reserve:money(reserve),estimatedExcess:money(Prisma.Decimal.max(0,estimate.negated())),
-        satPaid:money(settled),administrativePending:filtered?null:money(Prisma.Decimal.max(0,reserve.minus(settled))),
-        settlements:settlements.map(s=>({id:s.operationId,reference:s.reference,amount:money(s.operation.movements[0].amount.negated()),occurredOn:day(s.operation.occurredOn),
-          actorId:s.operation.actorId,reason:s.operation.reason,reversalId:s.operation.reversal?.id??null,reversedOn:s.operation.reversal?day(s.operation.reversal.occurredOn):null,
-          linkedBy:s.linkedBy,linkReason:s.linkReason,linkedAt:s.linkedAt})),needsReview:t.reviewCount>0||t.lateCount>0||portfolio.unknown>0};
-    },{isolationLevel:'RepeatableRead'});
-  }
 }

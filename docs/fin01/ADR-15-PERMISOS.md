@@ -34,3 +34,7 @@ Conservar los cuatro roles de ADR-03. El rol de una persona se asigna de manera 
 Registrar actor, fecha UTC, fecha operativa si aplica, recurso, acción y motivo de apertura, archivo, corrección o reversión. Conservar valores previos y posteriores de cambios de catálogo. Excluir secretos, credenciales y números completos de tarjeta.
 
 En QA validar cada ruta con cuatro sesiones y sin sesión. Esperar 401 sin sesión y 403 sin permiso antes de consultar el recurso. Confirmar ausencia de escritura ante rechazo, incluso con solicitudes repetidas. Revisar datos anidados y cambio de sesión en el mismo navegador.
+
+## Extensión FIN18 · Flujo proyectado
+
+El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y simulación. Ambas incluyen información privada de nómina y posibles movimientos de socios. Restringir toda la respuesta antes de calcular, con HTTP 401 sin sesión y 403 para los demás roles. Conservar los permisos de las consultas previas.
