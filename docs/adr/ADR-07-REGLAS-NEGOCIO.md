@@ -71,3 +71,7 @@ RN-D01 avance manual; D02 etapas paralelas; D03 neto e impuesto separado; D04 si
 ## Extensión FIN17 · IVA administrativo
 
 FIN17 amplía la guardia de cambio de saleAmount/saleTax: además del total comercial, cada componente debe cubrir lo asignado a cobros vigentes. Los cobros históricos sin asignación se concilian antes de capturas nuevas o cambios de precio/IVA de ese proyecto. No se recalcula la asignación histórica por cambiar el precio. La clasificación de compras no modifica costos históricos ni la contabilidad fiscal; conservar revisiones y mostrar datos incompletos. Ver [FIN17](../fin01/FIN17-IVA-ADMINISTRATIVO.md).
+
+## Extensión FIN18 · Flujo proyectado
+
+Horizonte móvil de 13 semanas. Cobros vencidos y sin fecha pendientes de reprogramación, salidas vencidas al primer día. Crédito separado de efectivo. Reserva de FIN17 por periodo desde el mes del corte. La salida simulada al SAT libera la porción correspondiente. Los abonos de deuda se confirman por cuenta manualmente para evitar sumar corte y MSI. Ver [FIN18](../fin01/FIN18-FLUJO-PROYECTADO.md).

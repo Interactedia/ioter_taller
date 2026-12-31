@@ -1,3 +1,4 @@
+import { ForecastModule } from './forecast/forecast.module';
 import { VatModule } from './vat/vat.module';
 import { PayablesModule } from './payables/payables.module';
 import { TreasuryAccountsModule } from './treasury-accounts/treasury-accounts.module';
@@ -39,6 +40,7 @@ import { WorkersModule } from './workers/workers.module';
     TreasuryAccountsModule,
     PayablesModule,
     VatModule,
+    ForecastModule,
     HealthModule,
   ],
   providers: [
