@@ -38,3 +38,7 @@ En QA validar cada ruta con cuatro sesiones y sin sesión. Esperar 401 sin sesi�
 ## Extensión FIN18 · Flujo proyectado
 
 El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y simulación. Ambas incluyen información privada de nómina y posibles movimientos de socios. Restringir toda la respuesta antes de calcular, con HTTP 401 sin sesión y 403 para los demás roles. Conservar los permisos de las consultas previas.
+
+## FIN19 · Resultados administrativos
+
+Solo ADMIN dispone de results:read y results:review. Proteger la comparación mensual y toda la traza, incluidos movimientos de socios y nómina. Guardar una revisión por evento con evidencia y actor autenticado. El informe se calcula en una transacción de solo lectura y no permite caché compartida.

@@ -1,3 +1,4 @@
+import { ResultsModule } from './results/results.module';
 import { ForecastModule } from './forecast/forecast.module';
 import { VatModule } from './vat/vat.module';
 import { PayablesModule } from './payables/payables.module';
@@ -41,6 +42,7 @@ import { WorkersModule } from './workers/workers.module';
     PayablesModule,
     VatModule,
     ForecastModule,
+    ResultsModule,
     HealthModule,
   ],
   providers: [
