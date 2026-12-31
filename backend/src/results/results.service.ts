@@ -7,7 +7,7 @@ const D = Prisma.Decimal,
 const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Merida' });
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const month = (date: string) => date.slice(0, 7);
-const move = (m: string, n: number) => {
+export const move = (m: string, n: number) => {
   const d = new Date(m + '-01');
   d.setUTCMonth(d.getUTCMonth() + n);
   return month(iso(d));
@@ -16,7 +16,7 @@ type Line = { date: string; kind: string; id: string; folio: string | null; amou
 type Issue = { code: string; id: string; from: string; blocking: boolean };
 type Tx = Prisma.TransactionClient;
 const charge = { payable: { select: { charge: { select: { id: true, createdAt: true } } } } };
-async function ledger(tx: Tx, end: Date) {
+export async function ledger(tx: Tx, end: Date) {
   const lines: Line[] = [],
     issues: Issue[] = [];
   function add(date: string, kind: string, id: string, value: Prisma.Decimal, folio: string | null = null) {
@@ -210,7 +210,7 @@ async function ledger(tx: Tx, end: Date) {
   return { lines, issues };
 }
 
-function summarize(data: Awaited<ReturnType<typeof ledger>>, period: string, today: string) {
+export function summarize(data: Awaited<ReturnType<typeof ledger>>, period: string, today: string) {
   const totals = new Map<string, Prisma.Decimal>();
   let opening = zero;
   const sign: Record<string, number> = { ADDED: 1, RESTORED: 1, RELEASED: -1, CANCELLED: -1 };

@@ -1,3 +1,4 @@
+import { EquilibriumModule } from './equilibrium/equilibrium.module';
 import { ResultsModule } from './results/results.module';
 import { ForecastModule } from './forecast/forecast.module';
 import { VatModule } from './vat/vat.module';
@@ -43,6 +44,7 @@ import { WorkersModule } from './workers/workers.module';
     VatModule,
     ForecastModule,
     ResultsModule,
+    EquilibriumModule,
     HealthModule,
   ],
   providers: [

@@ -28,6 +28,7 @@ enum Role {
 }
 
 model User {
+  costRules CostRule[]
   deliveryReviews DeliveryReview[]
   vatSales VatSaleAllocation[]
   vatClassifications VatPurchaseClassification[]
@@ -336,6 +337,7 @@ model ProjectFinancialChange {
 
 // U06: trabajadores, tarifas historicas y horas trabajadas (ADR-04, DECISIONES-CIERRE: Horas y tarifas).
 model Worker {
+  costRules CostRule[]
   payroll Payroll[]
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String   @db.VarChar(200)
@@ -398,6 +400,7 @@ model TimeEntry {
 
 // U05: proveedores, categorias de gastos y gastos incurridos (ADR-04, DECISIONES-CIERRE INT-03/04).
 model ExpenseCategory {
+  costRules CostRule[]
   recurrences RecurringExpense[]
   generalExpenses GeneralExpense[]
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -428,6 +431,7 @@ model Supplier {
 }
 
 model Expense {
+  costRules CostRule[]
   vatClassifications VatPurchaseClassification[]
   payable Payable?
   id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -626,6 +630,7 @@ model PaymentApplication {
 }
 
 model GeneralExpense {
+  costRules CostRule[]
   vatClassifications VatPurchaseClassification[]
   occurrence ExpenseOccurrence?
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -831,6 +836,7 @@ model ShareholderReceipt {
 }
 
 model Payroll {
+  costRules CostRule[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workerId String @db.Uuid @map("worker_id")
   worker Worker @relation(fields:[workerId],references:[id],onDelete:Restrict)
@@ -988,4 +994,28 @@ model DeliveryReview {
   reference String @db.VarChar(200)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@map("delivery_reviews")
+}
+
+model CostRule {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ actorId String @map("actor_id") @db.Uuid
+ actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+ categoryId String? @map("category_id") @db.Uuid
+ category ExpenseCategory? @relation(fields:[categoryId],references:[id],onDelete:Restrict)
+ workerId String? @map("worker_id") @db.Uuid
+ worker Worker? @relation(fields:[workerId],references:[id],onDelete:Restrict)
+ expenseId String? @map("expense_id") @db.Uuid
+ expense Expense? @relation(fields:[expenseId],references:[id],onDelete:Restrict)
+ generalId String? @map("general_id") @db.Uuid
+ general GeneralExpense? @relation(fields:[generalId],references:[id],onDelete:Restrict)
+ payrollId String? @map("payroll_id") @db.Uuid
+ payroll Payroll? @relation(fields:[payrollId],references:[id],onDelete:Restrict)
+ period String @db.VarChar(7)
+ revision Int
+ kind String @db.VarChar(12)
+ fixed Decimal? @db.Decimal(14,2)
+ reason String @db.VarChar(500)
+ evidence String @db.VarChar(200)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("cost_rules")
 }

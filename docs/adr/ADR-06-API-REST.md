@@ -108,3 +108,7 @@ GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (
 ## FIN19 · Resultados administrativos
 
 GET /management-results?period=AAAA-MM admite page y limit, compara contra el mes anterior y pagina las líneas. POST /management-results/reopenings/{eventId}/review recibe decision (REWORK o INVALIDATE), reason y reference. HTTP 201 en revisión y repetición idéntica, 409 ante cambio o evento no elegible. Ambas rutas privadas son exclusivas de ADMIN.
+
+## FIN20 · Punto de equilibrio
+
+GET /break-even y POST /break-even/simulate calculan el equilibrio histórico y la planificación. GET y POST /break-even/rules consultan el historial y crean revisiones. Solo ADMIN. Contrato y límites en [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
