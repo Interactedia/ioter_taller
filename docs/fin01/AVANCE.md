@@ -18,9 +18,10 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN11 | Financiamientos | Integrado · PR #12 |
 | FIN12 | Movimientos de socios | Integrado · PR #13 |
 | FIN13 | Nómina administrativa | Integrado · PR #14 |
-| FIN14 | Comparación de nómina y horas por proyecto | En revisión |
-| FIN15 | Cartera y cuentas por cobrar | En revisión |
-| FIN16–17 | Mantenimiento recurrente e IVA | Pendiente |
+| FIN14 | Comparación de nómina y horas por proyecto | Integrado · PR #15 |
+| FIN15 | Cartera y cuentas por cobrar | Integrado · PR #16 |
+| FIN16 | Contratos de mantenimiento y proyectos por periodo | En revisión · QA funcional local PASS |
+| FIN17 | IVA administrativo | Pendiente |
 | FIN18–22 | Proyecciones, resultados, equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
@@ -235,3 +236,21 @@ Filtros customerId y bucket, con page y limit. outstanding, overdue y undated su
 POST /api/v1/receivables/{projectId}/terms registra una fecha para el saldo completo del proyecto. Enviar dueDate en AAAA-MM-DD o null para retirarla, reason y la revision devuelta por el reporte (0 al inicio). Se conserva cada revisión con actor y fecha. Ante TERM_CHANGED volver a consultar. Sin calendario de parcialidades ni avisos automáticos. No crea cobros ni movimientos.
 
 QA aislada con node qa/fin05.mjs después de FIN03. Incluye antigüedad, permisos, revisión obsoleta, abono, anulación y liquidación.
+
+
+## FIN16 · Mantenimiento recurrente
+
+ADMIN y FINANCE administran contratos bajo `/api/v1/maintenance-contracts`. Un contrato agrupa proyectos reales, no es un proyecto ni una obligación financiera. No sustituye FIN05 ni FIN15.
+
+- POST recibe `clientRequestId` UUID, `customerId` activo, `name`, `description` opcional, `startsOn` (AAAA-MM-DD, hoy o posterior en Mérida), `intervalMonths` (1, 2, 3, 12), `saleAmount` y `saleTax` como cadenas decimales MXN. Repetir la clave con la misma captura es idempotente; contenido o actor distinto devuelve 409.
+- GET lista contratos con `customerId`, `page` y `limit`. GET `/{id}/periods` lista los periodos reales con `scheduledOn`, `projectId`, folio y estado actual del proyecto. No expone la huella interna.
+- Cada fecha programada genera un proyecto DRAFT con folio independiente, fecha de inicio programada, nombre con fecha y copia del precio e IVA acordados. No asigna plantilla, responsable, fecha de entrega ni vencimiento de cobro; el equipo completa el alcance y activa el proyecto por el flujo habitual. El proyecto se revisa y factura/cobra por separado. No genera pagos, obligaciones, movimientos de tesorería ni cartera en DRAFT.
+- Si falta el día original en un mes, usar su último día, recuperando el día original en el siguiente mes aplicable. Inicio y cada minuto de API revisan periodos pendientes, hasta 24 por contrato por ciclo. El proyecto, evento DRAFT, vínculo y avance de calendario se confirman en una transacción bajo bloqueo de contrato, con unicidad por contrato y fecha. Si el cliente se archiva o falla la generación, no avanzar calendario; revisar y resolver el motivo.
+- POST `/{id}/stop` exige `reason`. Detener conserva todo lo ya generado, no cancela proyectos y no recupera periodos pendientes después de la detención. Para reanudar o cambiar términos futuros, detener y crear otro contrato sin solapar. No hay edición retroactiva, reactivación automática ni calendario de cobranza independiente.
+- Los permisos reutilizan `projects:create` y `projects:financial` de ADR-03. Los proyectos siguen siendo visibles por la proyección habitual de cada rol.
+
+### QA local
+
+`node qa/fin16.mjs` contra API compilada, Swagger, cuatro usuarios de QA y PostgreSQL 16 aislado (base `ioter_taller_qa`). Reservar también los dos puertos inmediatos superiores al puerto de la API. El escenario genera datos propios, prepara fechas de calendario atrasadas exclusivamente en sus contratos de QA y arranca dos instancias NestJS sobre la misma base. No ejecutar sobre datos operativos.
+
+Observado: Prisma validate, generate, typecheck y build PASS; 20 migraciones aplicadas en PostgreSQL 16.13 limpio. FIN16 PASS: 23 periodos recuperados, ajuste de fin de mes, folios y proyectos distintos, concurrencia, permisos de cuatro roles y sin sesión, idempotencia, cliente archivado, detención, auditoría, borradores sin impacto en cartera ni tesorería, y activación/cancelación por rutas vigentes. FIN03, FIN05/FIN15 y FIN09 PASS. La prueba no requiere MinIO. No acredita el corte productivo, frontend ni el ensayo con histórico real.

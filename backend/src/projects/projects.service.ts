@@ -331,7 +331,7 @@ export class ProjectsService {
     return this.toFinancial(project, progress, collected);
   }
 
-  async create(dto: CreateProjectDto, actorId: string): Promise<ProjectFinancialDto> {
+  async create(dto: CreateProjectDto, actorId: string, transaction?: Prisma.TransactionClient): Promise<ProjectFinancialDto> {
     const financial = {
       saleAmount: dto.saleAmount,
       saleTax: dto.saleTax,
@@ -339,7 +339,7 @@ export class ProjectsService {
       remainingCostEstimate: dto.remainingCostEstimate,
     };
 
-    return this.prisma.$transaction(async (tx) => {
+    const create = async (tx: Prisma.TransactionClient) => {
       const customer = await tx.customer.findUnique({
         where: { id: dto.customerId },
         select: { id: true, archivedAt: true },
@@ -378,7 +378,8 @@ export class ProjectsService {
       });
 
       return this.toFinancial(project, 0);
-    });
+    };
+    return transaction ? create(transaction) : this.prisma.$transaction(create);
   }
 
   /** Solo campos operativos; nunca financieros ni estado (ADR-05/06). */
