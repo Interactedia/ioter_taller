@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Factory, LayoutDashboard, Menu, Users, HardHat, Boxes, ShieldCheck, X } from "lucide-react";
+import { Wallet, Factory, LayoutDashboard, Menu, Users, HardHat, Boxes, ShieldCheck, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
 import { ROLE_LABELS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
@@ -15,6 +15,7 @@ const SECTIONS = [
   { href: "/projects", label: "Proyectos", icon: Factory, permission: "projects:read" },
   { href: "/workers", label: "Trabajadores", icon: HardHat, permission: "workers:read" },
   { href: "/catalogs", label: "Catálogos", icon: Boxes, permission: "suppliers:read" },
+  { href: "/finance", label: "Finanzas", icon: Wallet, permission: "dashboard:executive:read" },
   { href: "/admin", label: "Administración", icon: ShieldCheck, permission: "users:read" },
 ] as const;
 
@@ -28,6 +29,7 @@ function initials(name: string) {
 }
 
 function sectionLabel(pathname: string) {
+  if (pathname === "/finance") return "Finanzas";
   if (pathname.startsWith("/admin")) return "Administración";
   if (pathname.startsWith("/catalogs")) return "Catálogos";
   if (pathname.startsWith("/account")) return "Mi cuenta";
