@@ -28,6 +28,8 @@ enum Role {
 }
 
 model User {
+  maintenanceCreated MaintenanceContract[] @relation("MaintenanceCreator")
+  maintenanceStopped MaintenanceContract[] @relation("MaintenanceStopper")
   collectionTerms CollectionTerm[]
   payrollCreated Payroll[] @relation("PayrollCreator")
   payrollVoided Payroll[] @relation("PayrollVoider")
@@ -95,6 +97,7 @@ enum ProjectStatus {
 }
 
 model Customer {
+  maintenanceContracts MaintenanceContract[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name       String    @db.VarChar(200)
   email      String?   @db.VarChar(320)
@@ -111,6 +114,7 @@ model Customer {
 }
 
 model Project {
+  maintenancePeriod MaintenancePeriod?
   collectionTerms CollectionTerm[]
   id                    String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   folio                 BigInt                   @unique @default(dbgenerated("nextval('projects_folio_seq')")) @db.BigInt
@@ -850,4 +854,42 @@ model CollectionTerm {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@unique([projectId,revision])
   @@map("collection_terms")
+}
+
+model MaintenanceContract {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientRequestId String @unique @map("client_request_id") @db.Uuid
+  requestHash String @map("request_hash") @db.Char(64)
+  customerId String @map("customer_id") @db.Uuid
+  customer Customer @relation(fields:[customerId], references:[id], onDelete:Restrict)
+  name String @db.VarChar(180)
+  description String?
+  saleAmount Decimal @map("sale_amount") @db.Decimal(14,2)
+  saleTax Decimal @map("sale_tax") @db.Decimal(14,2)
+  startsOn DateTime @map("starts_on") @db.Date
+  nextOn DateTime @map("next_on") @db.Date
+  intervalMonths Int @map("interval_months")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String @map("created_by") @db.Uuid
+  creator User @relation("MaintenanceCreator", fields:[createdBy], references:[id], onDelete:Restrict)
+  stoppedAt DateTime? @map("stopped_at") @db.Timestamptz(6)
+  stoppedBy String? @map("stopped_by") @db.Uuid
+  stopper User? @relation("MaintenanceStopper", fields:[stoppedBy], references:[id], onDelete:Restrict)
+  stopReason String? @map("stop_reason") @db.VarChar(500)
+  periods MaintenancePeriod[]
+  @@index([stoppedAt,nextOn])
+  @@index([customerId])
+  @@map("maintenance_contracts")
+}
+
+model MaintenancePeriod {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contractId String @map("contract_id") @db.Uuid
+  contract MaintenanceContract @relation(fields:[contractId], references:[id], onDelete:Restrict)
+  scheduledOn DateTime @map("scheduled_on") @db.Date
+  projectId String @unique @map("project_id") @db.Uuid
+  project Project @relation(fields:[projectId], references:[id], onDelete:Restrict)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([contractId,scheduledOn])
+  @@map("maintenance_periods")
 }
