@@ -22,8 +22,9 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN15 | Cartera y cuentas por cobrar | Integrado · PR #16 |
 | FIN16 | Contratos de mantenimiento y proyectos por periodo | Integrado · PR #17 · 9969e004 |
 | FIN17 | IVA administrativo | Integrado · PR #18 · c2df2d25 · [reglas y QA](FIN17-IVA-ADMINISTRATIVO.md) |
-| FIN18 | Flujo de efectivo proyectado | VERIFIED · pendiente merge · [reglas y QA](FIN18-FLUJO-PROYECTADO.md) |
-| FIN19–22 | Resultados, equilibrio, dashboard y QA integral | Pendiente |
+| FIN18 | Flujo de efectivo proyectado | Integrado · PR #19 · 98a1c86f · [reglas y QA](FIN18-FLUJO-PROYECTADO.md) |
+| FIN19 | Estado de resultados administrativo | Diseño · [reglas propuestas](FIN19-RESULTADOS-ADMINISTRATIVOS.md) |
+| FIN20–22 | Equilibrio, dashboard y QA integral | Pendiente |
 | Después | Frontend financiero y posteriormente fase 3 CRM y cotizador | Pendiente |
 
 ## Alcance de FIN04
