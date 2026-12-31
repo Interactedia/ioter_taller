@@ -1,12 +1,12 @@
 # FIN20 — Punto de equilibrio operativo mensual
 
-Propuesta para aprobación del propietario sobre main adcd8b11. Unidad de gestión interna, MXN, mes natural de Mérida. Sin cambios de ejecución.
+Reglas aprobadas por el propietario sobre main adcd8b11. Unidad de gestión interna, MXN, mes natural de Mérida.
 
 ## Decisión de negocio
 
 Estimar las ventas netas entregadas necesarias para cubrir la estructura operativa del taller. Separar el diagnóstico histórico del mes y la referencia para planear el siguiente. Consultar FIN18 para vencimientos y liquidez. El indicador no garantiza que se puedan pagar las obligaciones del día.
 
-## Clasificación propuesta
+## Clasificación aprobada
 
 Clasificar por comportamiento ante el volumen de trabajo dentro de la capacidad actual. La frecuencia o el importe de una recurrencia FIN09 no determinan este comportamiento. Un costo directo puede ser fijo y uno general puede ser variable.
 
@@ -36,7 +36,7 @@ Son sugerencias. ADMIN confirma por categoría o concepto de nómina, con vigenc
 - Referencia de planificación sugerida para el siguiente mes: suma de contribuciones de los tres meses naturales anteriores completos dividida por sus ventas netas acumuladas. Incluir meses sin entregas. No promediar porcentajes. Usar estructura fija prevista confirmada por ADMIN, con comparación contra el promedio fijo histórico. Sin tres meses conciliados o sin estructura confirmada, permitir solo simulación manual identificada. Mostrar meses, supuestos y alertas al cambiar mezcla, precios o capacidad. Mes en curso siempre parcial.
 - Solo ADMIN por la nómina. Consulta y simulación sin generar pagos ni alterar FIN19. Reglas de clasificación versionadas por separado. Fechas civiles, cifras con dos decimales y detalle paginado. No emitir resultado definitivo con datos incompletos, historial bloqueado o diferencias sin explicar.
 
-## Casos para QA posterior
+## Casos de aceptación
 
 | Caso | Esperado |
 |---|---|
@@ -52,3 +52,18 @@ Son sugerencias. ADMIN confirma por categoría o concepto de nómina, con vigenc
 | Cuatro roles y sin sesión | ADMIN autorizado, 403 para los demás y 401 sin sesión |
 
 Referencia de método: ACCA, Cost-volume-profit analysis, https://www.accaglobal.com/gb/en/student/exam-support-resources/fundamentals-exams-study-resources/f5/technical-articles/CVP-analysis.html. La ventana de tres meses y el tratamiento de la estructura fija son decisiones de diseño propuestas para IOTER.
+
+## Contrato de implementación
+
+Solo ADMIN, bajo /api/v1. Las consultas y simulaciones financieras usan REPEATABLE READ y READ ONLY. Importes MXN como texto decimal, meses AAAA-MM. Las simulaciones no guardan planes.
+
+- GET /break-even?period=2024-01&target=150000 admite page y limit para trazabilidad. Usar finalBreakEven para una cifra definitiva. breakEven y targetSales son cálculos sobre los importes conocidos, provisionales cuando complete es falso. Los detalles muestran orígenes y etapas de reconocimiento, no se deben sumar todas las líneas. fixedTiming representa la diferencia temporal del costo fijo, excluded las pérdidas y excepciones. ordinary + fixedTiming − excluded debe coincidir con operatingFIN19. Un residual no nulo bloquea la publicación.
+- POST /break-even/simulate recibe period, fixed confirmado para el siguiente mes y opcionalmente target y manualPercent (porcentaje positivo hasta 100, máximo cuatro decimales). planning usa los tres meses completos más recientes hasta el periodo consultado, omitiendo el mes en curso si aún está abierto. Con historia incompleta solo se ofrece un cálculo manual identificado. Se conserva la alerta sobre mezcla, precios y capacidad.
+- GET /break-even/rules pagina revisiones. POST /break-even/rules recibe scope, id UUID, period, revision (0 inicial, después la vigente para ese origen y mes), kind, reason y evidence. FIXED o VARIABLE pueden fijarse desde un mes por categoryId o workerId. El modelo de nómina actual no separa conceptos de pago. Se usa el trabajador como valor inicial y la nómina mensual como excepción. expenseId, generalId y payrollId prevalecen para ese documento y mes. MIXED requiere fixed explícito a nivel de documento, en nómina sobre la porción del mes. EXCEPTIONAL se admite únicamente en gastos generales. No cargar una cuota fija repetida a varios comprobantes. Un cambio retroactivo recalcula la historia y conserva versiones. Conflicto de revisión devuelve 409.
+- El componente variable de nómina solo se considera conciliado si coincide exactamente con el costo de horas cubiertas del trabajador en esa nómina y mes. Si no coincide se marca pendiente sin inventar un reparto. Los cargos financieros identificados por FIN11 quedan fuera. Revisar manualmente cargos no identificados y documentos de una misma cuota. La consulta reutiliza el historial de FIN19 y pagina después del cálculo. Medir con volumen representativo antes del despliegue.
+
+## Reproducción de QA
+
+Usar PostgreSQL 16 local, base nueva ioter_taller_qa, migraciones, Swagger y los cuatro usuarios QA. Ejecutar node dist/main.js y node qa/fin20.mjs desde backend. La prueba carga históricos sintéticos de 2024 mediante Prisma y usa HTTP para las reglas, consultas, simulaciones y decisiones de reapertura. Ejecutar FIN18 y FIN19 en una segunda base limpia, en ese orden.
+
+Estado VERIFIED en QA aislado. PostgreSQL 16.13, 23 migraciones aplicadas, validación y generación de Prisma, typecheck y build correctos. Pasaron los diez casos y la repetición ampliada con retrabajo e invalidación. Se verificaron el equilibrio de 750000, la meta de ventas de 1125000, el puente laboral de +4000 y −4000 con residual cero, la tasa ponderada de 35% y el redondeo hacia arriba. FIN18 y los nueve escenarios de FIN19 pasaron en otra base limpia. Sin despliegue, interfaz ni ensayo con datos productivos.

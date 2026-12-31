@@ -79,3 +79,7 @@ Horizonte móvil de 13 semanas. Cobros vencidos y sin fecha pendientes de reprog
 ## FIN19 · Resultados administrativos
 
 Reconocer ventas y liberar costos en la entrega efectiva del proyecto, por historial de estados y precio histórico. Conciliar por separado nómina y horas. El cierre administrativo y su reapertura no repiten el ingreso. Mantener la entrega durante retrabajos y compensar una invalidación explícita en el mes de revisión. Ver [reglas FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
+
+## FIN20 · Punto de equilibrio
+
+Clasificar costos por comportamiento al variar el volumen, respetar vigencias y prioridad de excepciones por documento. Reutilizar entregas y costos de FIN19, retener el origen hasta su liberación y conciliar el diferencial fijo. No publicar un umbral definitivo con datos incompletos. Ver [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).

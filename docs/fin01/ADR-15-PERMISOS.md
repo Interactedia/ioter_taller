@@ -42,3 +42,7 @@ El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y
 ## FIN19 · Resultados administrativos
 
 Solo ADMIN dispone de results:read y results:review. Proteger la comparación mensual y toda la traza, incluidos movimientos de socios y nómina. Guardar una revisión por evento con evidencia y actor autenticado. El informe se calcula en una transacción de solo lectura y no permite caché compartida.
+
+## FIN20 · Punto de equilibrio
+
+Solo ADMIN tiene equilibrium:admin para informe, simulaciones e historial de reglas. Validar antes de consultar y evitar almacenamiento en caché compartida. Registrar cada revisión con el usuario autenticado y rechazar revisiones obsoletas.

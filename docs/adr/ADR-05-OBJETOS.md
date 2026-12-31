@@ -84,3 +84,7 @@ La proyección es una lectura consistente de tesorería y obligaciones. Los even
 ## FIN19 · Resultados administrativos
 
 DeliveryReview referencia una reapertura de producción por su evento único. Conserva decisión, motivo, referencia, usuario y fecha. El reporte mensual y los saldos por folio se calculan al consultar. Ver [FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
+
+## FIN20 · Comportamiento de costos
+
+CostRule contiene una sola referencia a categoría, trabajador, gasto de proyecto, gasto general o nómina. Revisiones inmutables por origen y mes de vigencia, con autor, fecha, motivo y evidencia. El historial no sobrescribe el documento original.

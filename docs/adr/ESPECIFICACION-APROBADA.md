@@ -381,6 +381,10 @@ La proyección es una lectura consistente de tesorería y obligaciones. Los even
 
 DeliveryReview referencia una reapertura de producción por su evento único. Conserva decisión, motivo, referencia, usuario y fecha. El reporte mensual y los saldos por folio se calculan al consultar. Ver [FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
 
+## FIN20 · Comportamiento de costos
+
+CostRule contiene una sola referencia a categoría, trabajador, gasto de proyecto, gasto general o nómina. Revisiones inmutables por origen y mes de vigencia, con autor, fecha, motivo y evidencia. El historial no sobrescribe el documento original.
+
 
 ---
 
@@ -495,6 +499,10 @@ GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (
 
 GET /management-results?period=AAAA-MM admite page y limit, compara contra el mes anterior y pagina las líneas. POST /management-results/reopenings/{eventId}/review recibe decision (REWORK o INVALIDATE), reason y reference. HTTP 201 en revisión y repetición idéntica, 409 ante cambio o evento no elegible. Ambas rutas privadas son exclusivas de ADMIN.
 
+## FIN20 · Punto de equilibrio
+
+GET /break-even y POST /break-even/simulate calculan el equilibrio histórico y la planificación. GET y POST /break-even/rules consultan el historial y crean revisiones. Solo ADMIN. Contrato y límites en [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
+
 
 ---
 
@@ -579,6 +587,10 @@ Horizonte móvil de 13 semanas. Cobros vencidos y sin fecha pendientes de reprog
 ## FIN19 · Resultados administrativos
 
 Reconocer ventas y liberar costos en la entrega efectiva del proyecto, por historial de estados y precio histórico. Conciliar por separado nómina y horas. El cierre administrativo y su reapertura no repiten el ingreso. Mantener la entrega durante retrabajos y compensar una invalidación explícita en el mes de revisión. Ver [reglas FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
+
+## FIN20 · Punto de equilibrio
+
+Clasificar costos por comportamiento al variar el volumen, respetar vigencias y prioridad de excepciones por documento. Reutilizar entregas y costos de FIN19, retener el origen hasta su liberación y conciliar el diferencial fijo. No publicar un umbral definitivo con datos incompletos. Ver [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
 
 
 ---
@@ -1779,3 +1791,7 @@ El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y
 ## FIN19 · Resultados administrativos
 
 Solo ADMIN dispone de results:read y results:review. Proteger la comparación mensual y toda la traza, incluidos movimientos de socios y nómina. Guardar una revisión por evento con evidencia y actor autenticado. El informe se calcula en una transacción de solo lectura y no permite caché compartida.
+
+## FIN20 · Punto de equilibrio
+
+Solo ADMIN tiene equilibrium:admin para informe, simulaciones e historial de reglas. Validar antes de consultar y evitar almacenamiento en caché compartida. Registrar cada revisión con el usuario autenticado y rechazar revisiones obsoletas.
