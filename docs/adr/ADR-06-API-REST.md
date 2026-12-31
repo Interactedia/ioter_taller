@@ -104,3 +104,7 @@ Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINIST
 ## Extensión FIN18 · Flujo proyectado
 
 GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (ADMIN). HTTP 200, respuestas privadas sin caché, fecha local de Mérida, MXN decimal como texto. HTTP 400 para origen inválido, importe excesivo o repetido y fecha fuera del horizonte. [Contrato y escenarios](../fin01/FIN18-FLUJO-PROYECTADO.md).
+
+## FIN19 · Resultados administrativos
+
+GET /management-results?period=AAAA-MM admite page y limit, compara contra el mes anterior y pagina las líneas. POST /management-results/reopenings/{eventId}/review recibe decision (REWORK o INVALIDATE), reason y reference. HTTP 201 en revisión y repetición idéntica, 409 ante cambio o evento no elegible. Ambas rutas privadas son exclusivas de ADMIN.

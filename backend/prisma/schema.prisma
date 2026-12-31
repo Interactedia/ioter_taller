@@ -28,6 +28,7 @@ enum Role {
 }
 
 model User {
+  deliveryReviews DeliveryReview[]
   vatSales VatSaleAllocation[]
   vatClassifications VatPurchaseClassification[]
   vatAdjustments VatAdjustment[]
@@ -304,6 +305,7 @@ model StageTask {
 }
 
 model ProjectStatusEvent {
+  review DeliveryReview?
   id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId  String         @map("project_id") @db.Uuid
   fromStatus ProjectStatus? @map("from_status")
@@ -974,4 +976,16 @@ model VatSettlement {
   @@unique([period,reference])
   @@index([period])
   @@map("vat_settlements")
+}
+
+model DeliveryReview {
+  eventId String @id @db.Uuid @map("event_id")
+  event ProjectStatusEvent @relation(fields:[eventId],references:[id],onDelete:Restrict)
+  actorId String @db.Uuid @map("actor_id")
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  decision String @db.VarChar(12)
+  reason String @db.VarChar(500)
+  reference String @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("delivery_reviews")
 }

@@ -80,3 +80,7 @@ La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasi
 ## Extensión FIN18 · Flujo proyectado
 
 La proyección es una lectura consistente de tesorería y obligaciones. Los eventos incluyen origen, vencimiento original, fecha proyectada, dirección, monto y marca de simulación. Las hipótesis viven en la solicitud. Sin persistencia, tablas nuevas ni cambios en la cartera. [Contrato](../fin01/FIN18-FLUJO-PROYECTADO.md).
+
+## FIN19 · Resultados administrativos
+
+DeliveryReview referencia una reapertura de producción por su evento único. Conserva decisión, motivo, referencia, usuario y fecha. El reporte mensual y los saldos por folio se calculan al consultar. Ver [FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).

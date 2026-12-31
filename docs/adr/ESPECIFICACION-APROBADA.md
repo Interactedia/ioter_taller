@@ -377,6 +377,10 @@ La extensión FIN17 incorpora asignaciones de IVA por cobro, revisiones de clasi
 
 La proyección es una lectura consistente de tesorería y obligaciones. Los eventos incluyen origen, vencimiento original, fecha proyectada, dirección, monto y marca de simulación. Las hipótesis viven en la solicitud. Sin persistencia, tablas nuevas ni cambios en la cartera. [Contrato](../fin01/FIN18-FLUJO-PROYECTADO.md).
 
+## FIN19 · Resultados administrativos
+
+DeliveryReview referencia una reapertura de producción por su evento único. Conserva decisión, motivo, referencia, usuario y fecha. El reporte mensual y los saldos por folio se calculan al consultar. Ver [FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
+
 
 ---
 
@@ -487,6 +491,10 @@ Las rutas privadas de FIN17 se documentan en [FIN17](../fin01/FIN17-IVA-ADMINIST
 
 GET /cash-forecast y POST /cash-forecast/simulate requieren cash-forecast:read (ADMIN). HTTP 200, respuestas privadas sin caché, fecha local de Mérida, MXN decimal como texto. HTTP 400 para origen inválido, importe excesivo o repetido y fecha fuera del horizonte. [Contrato y escenarios](../fin01/FIN18-FLUJO-PROYECTADO.md).
 
+## FIN19 · Resultados administrativos
+
+GET /management-results?period=AAAA-MM admite page y limit, compara contra el mes anterior y pagina las líneas. POST /management-results/reopenings/{eventId}/review recibe decision (REWORK o INVALIDATE), reason y reference. HTTP 201 en revisión y repetición idéntica, 409 ante cambio o evento no elegible. Ambas rutas privadas son exclusivas de ADMIN.
+
 
 ---
 
@@ -567,6 +575,10 @@ FIN17 amplía la guardia de cambio de saleAmount/saleTax: además del total come
 ## Extensión FIN18 · Flujo proyectado
 
 Horizonte móvil de 13 semanas. Cobros vencidos y sin fecha pendientes de reprogramación, salidas vencidas al primer día. Crédito separado de efectivo. Reserva de FIN17 por periodo desde el mes del corte. La salida simulada al SAT libera la porción correspondiente. Los abonos de deuda se confirman por cuenta manualmente para evitar sumar corte y MSI. Ver [FIN18](../fin01/FIN18-FLUJO-PROYECTADO.md).
+
+## FIN19 · Resultados administrativos
+
+Reconocer ventas y liberar costos en la entrega efectiva del proyecto, por historial de estados y precio histórico. Conciliar por separado nómina y horas. El cierre administrativo y su reapertura no repiten el ingreso. Mantener la entrega durante retrabajos y compensar una invalidación explícita en el mes de revisión. Ver [reglas FIN19](../fin01/FIN19-RESULTADOS-ADMINISTRATIVOS.md).
 
 
 ---
@@ -1763,3 +1775,7 @@ En QA validar cada ruta con cuatro sesiones y sin sesión. Esperar 401 sin sesi�
 ## Extensión FIN18 · Flujo proyectado
 
 El permiso cash-forecast:read corresponde exclusivamente a ADMIN para consulta y simulación. Ambas incluyen información privada de nómina y posibles movimientos de socios. Restringir toda la respuesta antes de calcular, con HTTP 401 sin sesión y 403 para los demás roles. Conservar los permisos de las consultas previas.
+
+## FIN19 · Resultados administrativos
+
+Solo ADMIN dispone de results:read y results:review. Proteger la comparación mensual y toda la traza, incluidos movimientos de socios y nómina. Guardar una revisión por evento con evidencia y actor autenticado. El informe se calcula en una transacción de solo lectura y no permite caché compartida.
