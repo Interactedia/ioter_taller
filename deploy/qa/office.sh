@@ -69,7 +69,7 @@ if [[ $1 == admin ]]; then
   [[ ${2:-} == *@* && -n ${3:-} ]] || die 'Uso: admin correo nombre'
   unset IOTER_BOOTSTRAP_PASSWORD
   (cd backend && node dist/cli/bootstrap-admin.js --email "$2" --name "$3" --role ADMIN)
-  [[ $1 != check ]] || exit 0
+  exit 0
 fi
 wait_http(){
   for _ in {1..60}; do
