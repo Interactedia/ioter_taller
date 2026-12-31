@@ -83,3 +83,7 @@ Reconocer ventas y liberar costos en la entrega efectiva del proyecto, por histo
 ## FIN20 · Punto de equilibrio
 
 Clasificar costos por comportamiento al variar el volumen, respetar vigencias y prioridad de excepciones por documento. Reutilizar entregas y costos de FIN19, retener el origen hasta su liberación y conciliar el diferencial fijo. No publicar un umbral definitivo con datos incompletos. Ver [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
+
+## FIN21 — Dashboard ejecutivo
+
+El periodo selecciona resultados, equilibrio e IVA mensual. La reserva acumulada y la previsión de 91 días se calculan al día local de Mérida en una misma transacción de solo lectura. Las alertas no generan movimientos.

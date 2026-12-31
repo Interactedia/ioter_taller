@@ -88,3 +88,7 @@ DeliveryReview referencia una reapertura de producción por su evento único. Co
 ## FIN20 · Comportamiento de costos
 
 CostRule contiene una sola referencia a categoría, trabajador, gasto de proyecto, gasto general o nómina. Revisiones inmutables por origen y mes de vigencia, con autor, fecha, motivo y evidencia. El historial no sobrescribe el documento original.
+
+## FIN21 — Dashboard ejecutivo
+
+Vista calculada en MXN de liquidez, proyección, cartera y compromisos, resultados, equilibrio y conciliaciones. Sin persistencia adicional.

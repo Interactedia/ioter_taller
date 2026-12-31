@@ -46,3 +46,7 @@ Solo ADMIN dispone de results:read y results:review. Proteger la comparación me
 ## FIN20 · Punto de equilibrio
 
 Solo ADMIN tiene equilibrium:admin para informe, simulaciones e historial de reglas. Validar antes de consultar y evitar almacenamiento en caché compartida. Registrar cada revisión con el usuario autenticado y rechazar revisiones obsoletas.
+
+## FIN21 — Dashboard ejecutivo
+
+Lectura ejecutiva exclusiva de ADMIN. FINANCE, SUPERVISOR y VIEWER conservan sus accesos previos y reciben 403 en la nueva ruta.

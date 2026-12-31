@@ -385,6 +385,10 @@ DeliveryReview referencia una reapertura de producción por su evento único. Co
 
 CostRule contiene una sola referencia a categoría, trabajador, gasto de proyecto, gasto general o nómina. Revisiones inmutables por origen y mes de vigencia, con autor, fecha, motivo y evidencia. El historial no sobrescribe el documento original.
 
+## FIN21 — Dashboard ejecutivo
+
+Vista calculada en MXN de liquidez, proyección, cartera y compromisos, resultados, equilibrio y conciliaciones. Sin persistencia adicional.
+
 
 ---
 
@@ -503,6 +507,10 @@ GET /management-results?period=AAAA-MM admite page y limit, compara contra el me
 
 GET /break-even y POST /break-even/simulate calculan el equilibrio histórico y la planificación. GET y POST /break-even/rules consultan el historial y crean revisiones. Solo ADMIN. Contrato y límites en [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
 
+## FIN21 — Dashboard ejecutivo
+
+GET /api/v1/dashboard/executive?period=AAAA-MM. Solo ADMIN, sin caché. El mes es opcional y no admite fechas futuras.
+
 
 ---
 
@@ -591,6 +599,10 @@ Reconocer ventas y liberar costos en la entrega efectiva del proyecto, por histo
 ## FIN20 · Punto de equilibrio
 
 Clasificar costos por comportamiento al variar el volumen, respetar vigencias y prioridad de excepciones por documento. Reutilizar entregas y costos de FIN19, retener el origen hasta su liberación y conciliar el diferencial fijo. No publicar un umbral definitivo con datos incompletos. Ver [FIN20](../fin01/FIN20-PUNTO-EQUILIBRIO.md).
+
+## FIN21 — Dashboard ejecutivo
+
+El periodo selecciona resultados, equilibrio e IVA mensual. La reserva acumulada y la previsión de 91 días se calculan al día local de Mérida en una misma transacción de solo lectura. Las alertas no generan movimientos.
 
 
 ---
@@ -1795,3 +1807,7 @@ Solo ADMIN dispone de results:read y results:review. Proteger la comparación me
 ## FIN20 · Punto de equilibrio
 
 Solo ADMIN tiene equilibrium:admin para informe, simulaciones e historial de reglas. Validar antes de consultar y evitar almacenamiento en caché compartida. Registrar cada revisión con el usuario autenticado y rechazar revisiones obsoletas.
+
+## FIN21 — Dashboard ejecutivo
+
+Lectura ejecutiva exclusiva de ADMIN. FINANCE, SUPERVISOR y VIEWER conservan sus accesos previos y reciben 403 en la nueva ruta.
