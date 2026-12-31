@@ -42,7 +42,8 @@ async function bootstrap(): Promise<void> {
   }
 
   app.enableShutdownHooks();
-  await app.listen(env.port);
+  if (process.env.IOTER_LOCAL_ONLY === 'true') await app.listen(env.port, '127.0.0.1');
+  else await app.listen(env.port);
   Logger.log(`IOTER Taller API escuchando en puerto ${env.port} (${env.nodeEnv})`, 'Bootstrap');
 }
 
