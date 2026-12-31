@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET") {
     const csrf = await loadCsrfToken();
@@ -115,7 +115,7 @@ export const browserApi = {
     listExpenses: (projectId: string) => request<unknown>(`/api/projects/${projectId}/expenses`),
     createExpense: (projectId: string, input: unknown) =>
       request<unknown>(`/api/projects/${projectId}/expenses`, { method: "POST", body: JSON.stringify(input) }),
-    markExpensePaid: (id: string, input: { paidOn: string }) =>
+    markExpensePaid: (id: string, input: { paidOn: string; clientRequestId?:string; treasuryAccountId?: string }) =>
       request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),
     voidExpense: (id: string, input: { reason: string }) =>
       request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),

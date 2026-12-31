@@ -27,10 +27,10 @@ La fase 1 de proyectos está cerrada. La fase 1.5 de autenticación sigue pospue
 | FIN20 | Punto de equilibrio mensual | Integrado · PR #21 · f52038e0 · [reglas y QA](FIN20-PUNTO-EQUILIBRIO.md) |
 | FIN21 | Dashboard ejecutivo | Integrado · PR #22 · e32ab07a · [indicadores y QA](FIN21-DASHBOARD-EJECUTIVO.md) |
 | FIN22 | QA integral | Integrado · PR #23 · 6df182ef · [QA local](FIN22-QA-INTEGRAL.md) |
-| UI-FIN01 | Dashboard ejecutivo en /finance, solo ADMIN | En revisión |
-| UI-FIN02 | Tesorería, cobros y pagos | Pendiente |
-| UI-FIN03 | Gastos, nómina y financiamiento | Pendiente |
-| UI-FIN04 | Reportes financieros e IVA | Pendiente |
+| UI-FIN01 | Dashboard ejecutivo en /finance, solo ADMIN | Integrado · PR #24 · 2d60b063 |
+| UI-FIN02 | Tesorería, cobros y pagos | [En revisión](UI-FIN02-04.md) |
+| UI-FIN03 | Gastos, nómina y financiamiento | [En revisión](UI-FIN02-04.md) |
+| UI-FIN04 | Reportes financieros e IVA | [En revisión](UI-FIN02-04.md) |
 | Fase 3 | CRM y cotizador | Pendiente |
 
 ## Alcance de FIN04

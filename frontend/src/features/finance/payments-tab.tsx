@@ -1,4 +1,5 @@
 "use client";
+import {AccountSelect} from "./account-select";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -168,19 +169,23 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
     defaultValues: { amount: "", paidOn: today, method: "TRANSFER", reference: "" },
   });
   const paidOn = watch("paidOn");
+  const [requestId,setRequestId]=useState("");
+  const [account,setAccount]=useState("");
 
   async function onSubmit(values: CreatePaymentForm) {
     setError(null);
     try {
       await create.mutateAsync({
-        clientRequestId: newClientRequestId(),
+        clientRequestId: requestId,
         amount: values.amount,
+        treasuryAccountId:account||undefined,
         paidOn: values.paidOn,
         method: values.method,
         reference: values.reference || undefined,
       });
       reset();
       setOpen(false);
+      setAccount("");
       setCreated("Cobro registrado. El resumen financiero se actualizó.");
     } catch (e) {
       setError(e);
@@ -192,7 +197,7 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
       <div className="space-y-2">
         {error ? <ApiErrorNotice error={error} /> : null}
         {created && <SuccessNote data-testid="payment-created-note">{created}</SuccessNote>}
-        <Button variant="outline" onClick={() => { setCreated(null); setOpen(true); }} data-testid="payments-new">
+        <Button variant="outline" onClick={() => { setRequestId(newClientRequestId()); setCreated(null); setOpen(true); }} data-testid="payments-new">
           <Plus size={16} aria-hidden />
           Registrar cobro
         </Button>
@@ -204,7 +209,7 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
     <FormDrawer
       open={open}
       title="Registrar cobro"
-      description="Anticipo, abono o liquidación; idempotente."
+      description="Anticipo, abono o liquidación."
       onClose={() => setOpen(false)}
       onSubmit={handleSubmit(onSubmit)}
       busy={create.isPending || isSubmitting}
@@ -224,6 +229,7 @@ function CreatePaymentForm({ projectId }: { projectId: string }) {
             onChange={(iso) => setValue("paidOn", iso, { shouldValidate: true })}
           />
         </Field>
+        <AccountSelect value={account} onChange={setAccount} receiving/>
         <Field label="Método">
           <Select data-testid="payment-method" {...register("method")}>
             {Object.entries(PAYMENT_METHODS).map(([value, label]) => (

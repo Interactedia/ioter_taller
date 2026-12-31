@@ -124,6 +124,7 @@ export const setTaskStatusSchema = z.strictObject({
 
 // ---------- Cobros (espejo de backend/src/payments/dto/payment.dto.ts) ----------
 export const createPaymentSchema = z.strictObject({
+  treasuryAccountId: z.string().uuid().optional(),
   clientRequestId: z.string().uuid(),
   amount: money,
   paidOn: isoDate,
@@ -135,6 +136,7 @@ export const voidPaymentSchema = z.strictObject({ reason });
 
 // ---------- Gastos (espejo de backend/src/expenses/dto/expense.dto.ts) ----------
 export const createExpenseSchema = z.strictObject({
+  treasuryAccountId: z.string().uuid().optional(), dueDate: isoDate.optional(),
   clientRequestId: z.string().uuid(),
   categoryId: z.string().uuid(),
   description: z.string().min(1).max(500),
@@ -147,7 +149,7 @@ export const createExpenseSchema = z.strictObject({
   itemId: z.string().uuid().optional(),
   reference: optionalText(200),
 });
-export const markExpensePaidSchema = z.strictObject({ paidOn: isoDate });
+export const markExpensePaidSchema = z.strictObject({ clientRequestId:z.string().uuid().optional(), paidOn: isoDate, treasuryAccountId:z.string().uuid().optional() });
 export const voidExpenseSchema = z.strictObject({ reason });
 
 // ---------- Trabajadores (espejo de backend/src/workers/dto/*.ts) ----------

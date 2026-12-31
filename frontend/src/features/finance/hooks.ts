@@ -5,10 +5,10 @@ import { browserApi } from "@/lib/api/browser";
 import type { components } from "@/types/api-generated";
 
 export type Payment = components["schemas"]["PaymentDto"];
-export type CreatePaymentInput = components["schemas"]["CreatePaymentDto"];
-export type Expense = components["schemas"]["ExpenseDto"];
-export type ExpenseList = components["schemas"]["ExpenseListResponseDto"];
-export type CreateExpenseInput = components["schemas"]["CreateExpenseDto"];
+export type CreatePaymentInput = components["schemas"]["CreatePaymentDto"] & {treasuryAccountId?:string};
+export type Expense = Omit<components["schemas"]["ExpenseDto"],"paymentStatus"> & {paymentStatus:"PENDING"|"PARTIAL"|"PAID";payableId:string|null;outstanding:string};
+export type ExpenseList = Omit<components["schemas"]["ExpenseListResponseDto"],"items"> & {items:Expense[]};
+export type CreateExpenseInput = components["schemas"]["CreateExpenseDto"] & {treasuryAccountId?:string;dueDate?:string};
 export type Supplier = components["schemas"]["SupplierDto"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategoryDto"];
 export type ProjectFinancialSummary = components["schemas"]["ProjectFinancialSummaryDto"];
@@ -68,7 +68,7 @@ export function useCreateExpense(projectId: string) {
 export function useMarkExpensePaid(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, paidOn }: { id: string; paidOn: string }) => browserApi.finance.markExpensePaid(id, { paidOn }),
+    mutationFn: ({ id, paidOn, clientRequestId, treasuryAccountId }: { id: string; paidOn: string; clientRequestId?:string; treasuryAccountId?: string }) => browserApi.finance.markExpensePaid(id, { paidOn, clientRequestId, treasuryAccountId }),
     onSuccess: () => invalidateFinance(queryClient, projectId),
   });
 }

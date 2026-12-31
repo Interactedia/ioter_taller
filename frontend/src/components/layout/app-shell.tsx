@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Wallet, Factory, LayoutDashboard, Menu, Users, HardHat, Boxes, ShieldCheck, X } from "lucide-react";
+import { ArrowLeftRight, Wallet, Factory, LayoutDashboard, Menu, Users, HardHat, Boxes, ShieldCheck, X } from "lucide-react";
 import type { MeUser } from "@/lib/api/browser";
 import { ROLE_LABELS, roleHasPermission } from "@/lib/auth/navigation";
 import { LogoutButton } from "@/features/auth/logout-button";
@@ -16,6 +16,7 @@ const SECTIONS = [
   { href: "/workers", label: "Trabajadores", icon: HardHat, permission: "workers:read" },
   { href: "/catalogs", label: "Catálogos", icon: Boxes, permission: "suppliers:read" },
   { href: "/finance", label: "Finanzas", icon: Wallet, permission: "dashboard:executive:read" },
+  { href: "/finance/operations", label: "Movimientos", icon: ArrowLeftRight, permission: "treasury:accounts:read" },
   { href: "/admin", label: "Administración", icon: ShieldCheck, permission: "users:read" },
 ] as const;
 
@@ -29,6 +30,7 @@ function initials(name: string) {
 }
 
 function sectionLabel(pathname: string) {
+  if (pathname === "/finance/operations") return "Operación financiera";
   if (pathname === "/finance") return "Finanzas";
   if (pathname.startsWith("/admin")) return "Administración";
   if (pathname.startsWith("/catalogs")) return "Catálogos";
@@ -51,7 +53,7 @@ export function AppShell({ user, children }: { user: MeUser; children: React.Rea
   );
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+    href === "/" || href === "/finance" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
   const navList = (testId: string) => (
     <nav className="flex flex-col gap-0.5" aria-label="Navegación principal" data-testid={testId}>

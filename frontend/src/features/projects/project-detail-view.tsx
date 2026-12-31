@@ -1,4 +1,5 @@
 "use client";
+import {useSearchParams} from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -126,7 +127,8 @@ const TABS: { key: TabKey; label: string; enabled: boolean }[] = [
 
 export function ProjectDetailView({ user, id }: { user: MeUser; id: string }) {
   const { data, isPending, isError, error } = useProjectDetail(user.id, id);
-  const [tab, setTab] = useState<TabKey>("resumen");
+  const search=useSearchParams();
+  const [tab, setTab] = useState<TabKey>(search.get("tab")==="cobros" && roleHasPermission(user.role,"payments:read")?"cobros":"resumen");
 
   if (isPending) return <Spinner />;
   if (isError || !data || typeof data !== "object") {
