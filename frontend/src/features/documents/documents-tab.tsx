@@ -17,6 +17,7 @@ function dateText(d: string): string {
 
 function kindText(doc: DocumentItem): string {
   const name = doc.originalName.toLowerCase();
+  if (name.endsWith(".xml")) return "XML";
   if (name.endsWith(".pdf")) return "PDF";
   if (name.endsWith(".png")) return "PNG";
   if (name.endsWith(".webp")) return "WebP";

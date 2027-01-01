@@ -62,7 +62,7 @@ export class DocumentsController {
     schema: {
       type: 'object',
       properties: {
-        file: { type: 'string', format: 'binary', description: 'PDF, JPEG, PNG o WebP; maximo 25 MiB.' },
+        file: { type: 'string', format: 'binary', description: 'PDF, JPEG, PNG o WebP, o XML CFDI para gastos; maximo 25 MiB.' },
         classification: { type: 'string', enum: ['OPERATIONAL', 'FINANCIAL'] },
         itemId: { type: 'string', format: 'uuid', nullable: true },
         stageId: { type: 'string', format: 'uuid', nullable: true },

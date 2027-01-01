@@ -136,6 +136,7 @@ export const voidPaymentSchema = z.strictObject({ reason });
 
 // ---------- Gastos (espejo de backend/src/expenses/dto/expense.dto.ts) ----------
 export const createExpenseSchema = z.strictObject({
+  receiptType:z.enum(["INVOICE","TICKET","NONE"]).optional(),
   treasuryAccountId: z.string().uuid().optional(), dueDate: isoDate.optional(),
   clientRequestId: z.string().uuid(),
   categoryId: z.string().uuid(),

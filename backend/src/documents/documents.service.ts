@@ -158,7 +158,7 @@ export class DocumentsService {
       );
     }
 
-    const validated: ValidatedFile = this.storage.validateFile(file);
+    const validated: ValidatedFile = this.storage.validateFile(file, !!dto.expenseId);
     const documentId = randomUUID();
     const objectKey = this.storage.objectKeyFor(documentId, validated.ext);
     const sha256 = createHash('sha256').update(validated.buffer).digest('hex');

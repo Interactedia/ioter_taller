@@ -102,8 +102,8 @@ test("Ciclo financiero del taller", async ({ page: p }) => {
   await id("expenses-new").click();
   await id("expense-category").selectOption(category.id);
   await id("expense-description").fill(name);
-  await id("expense-net").fill("20000");
-  await id("expense-tax").fill("3200");
+  await p.getByLabel("Importe total (MXN)").fill("23200");
+  await p.getByRole("combobox", {name:"Comprobante",exact:true}).selectOption("INVOICE");
   await id("expense-paid-toggle").selectOption("yes");
   await id("treasury-account").selectOption(bank.id);
   await p.locator("form button[type=submit]").last().click();
@@ -120,7 +120,10 @@ test("Ciclo financiero del taller", async ({ page: p }) => {
   await operations();
   await click("Gastos generales");
   await click("Nuevo gasto");
-  await submit({ description: name, categoryId: category.id, netAmount: "6000" });
+  await p.getByRole("combobox", {name:"IVA",exact:true}).selectOption("none");
+  await p.getByLabel("Importe total (MXN)").fill("6000");
+  await p.getByRole("combobox", {name:"Comprobante",exact:true}).selectOption("TICKET");
+  await submit({ description: name, categoryId: category.id });
   await click("Cuentas por pagar");
   await click("Abonar");
   await submit({ accountId: bank.id, amount: "6000", reason: name });

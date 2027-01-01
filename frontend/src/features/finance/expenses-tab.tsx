@@ -1,4 +1,5 @@
 "use client";
+import {useExpenseEntry,receipts} from "./expense-entry";
 import {AccountSelect} from "./account-select";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -105,7 +106,7 @@ export function ExpensesTab({ projectId, canWrite, canPay, canVoid, items, finan
           {list.map((x) => (
             <tr key={x.id}>
               <td className="tnum px-3 py-2 text-sm">{dateText(x.incurredOn)}</td>
-              <td className="max-w-[240px] truncate px-3 py-2 text-sm" title={x.description}>{x.description}</td>
+              <td className="max-w-[240px] truncate px-3 py-2 text-sm" title={x.description}>{x.description}{x.receiptType && <small className="block">{receipts[x.receiptType]}</small>}</td>
               <td className="tnum px-3 py-2 text-sm">{moneyText(x.netAmount)}</td>
               <td className="tnum px-3 py-2 text-sm">{moneyText(x.taxAmount)}</td>
               <td className="px-3 py-2">
@@ -194,9 +195,6 @@ const createExpenseSchema = z
   .object({
     categoryId: z.string().uuid("Seleccione categoría"),
     description: z.string().min(1, "La descripción es requerida").max(500),
-    netAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
-    taxAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido"),
-    nonRecoverableTax: z.string().regex(/^\d+(\.\d{1,2})?$/, "Importe inválido").or(z.literal("")).optional(),
     incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
     paid: z.boolean(),
     // "" = sin fecha de pago (campo no pagado); el regex valida solo cuando hay valor.
@@ -221,6 +219,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {
   suppliers: { id: string; name: string }[];
   categories: { id: string; name: string }[];
 }) {
+  const entry=useExpenseEntry(projectId);
   const create = useCreateExpense(projectId);
   const [requestId,setRequestId]=useState("");
   const [account,setAccount]=useState(""); const [due,setDue]=useState("");
@@ -234,10 +233,10 @@ function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {
     reset,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<CreateExpenseForm>({
     resolver: zodResolver(createExpenseSchema),
-    defaultValues: { categoryId: "", description: "", netAmount: "", taxAmount: "0.00", incurredOn: today, paid: false, paidOn: "", supplierId: "", itemId: "", reference: "" },
+    defaultValues: { categoryId: "", description: "", incurredOn: today, paid: false, paidOn: "", supplierId: "", itemId: "", reference: "" },
   });
   const paid = watch("paid");
   const incurredOn = watch("incurredOn");
@@ -246,30 +245,33 @@ function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {
   async function onSubmit(values: CreateExpenseForm) {
     setError(null);
     try {
-      await create.mutateAsync({
+      if(!entry.input) return;
+      const saved=await create.mutateAsync({
+        ...entry.input,
         clientRequestId: requestId,
         categoryId: values.categoryId,
         treasuryAccountId: values.paid ? account||undefined:undefined,dueDate:!values.paid?due||undefined:undefined,
         description: values.description,
-        netAmount: values.netAmount,
-        taxAmount: values.taxAmount,
         incurredOn: values.incurredOn,
-        ...(values.nonRecoverableTax ? { nonRecoverableTax: values.nonRecoverableTax } : {}),
         // Gasto no pagado: se omite paidOn según contrato (vacío = pendiente de pago).
         ...(values.paid && values.paidOn ? { paidOn: values.paidOn } : {}),
         ...(values.supplierId ? { supplierId: values.supplierId } : {}),
         ...(values.itemId ? { itemId: values.itemId } : {}),
         ...(values.reference ? { reference: values.reference } : {}),
       });
+      const uploaded=await entry.attach(saved.id);
       reset();
       setAccount("");setDue("");
       setOpen(false);
+      if(!uploaded)return;
       setCreated("Gasto registrado. El resumen financiero se actualizó.");
     } catch (e) {
       setError(e);
     }
   }
 
+  const retry=entry.recovery(()=>setOpen(false));
+  if(retry)return retry;
   if (!open) {
     return (
       <div className="space-y-2">
@@ -288,7 +290,7 @@ function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {
       open={open}
       title="Registrar gasto"
       description="Costo incurrido aunque esté impagado."
-      onClose={() => setOpen(false)}
+      onClose={() => {entry.reset();reset();setAccount("");setDue("");setOpen(false)}}
       onSubmit={handleSubmit(onSubmit)}
       busy={create.isPending || isSubmitting}
       submitLabel="Registrar gasto"
@@ -322,15 +324,8 @@ function CreateExpenseForm({ projectId, items, suppliers, categories,canPay }: {
             ))}
           </Select>
         </Field>
-        <Field label="Importe neto" error={fieldError(create.error, "netAmount") ?? errors.netAmount?.message}>
-          <Input data-testid="expense-net" inputMode="decimal" {...register("netAmount")} />
-        </Field>
-        <Field label="Impuesto registrado" error={fieldError(create.error, "taxAmount") ?? errors.taxAmount?.message}>
-          <Input data-testid="expense-tax" inputMode="decimal" {...register("taxAmount")} />
-        </Field>
-        <Field label="Impuesto no recuperable" error={fieldError(create.error, "nonRecoverableTax") ?? errors.nonRecoverableTax?.message} hint="Opcional; solo esta parte entra al costo directo">
-          <Input data-testid="expense-nonrecoverable" inputMode="decimal" {...register("nonRecoverableTax")} />
-        </Field>
+        {entry.fields}
+        {submitCount>0 && entry.error && <p className="col-span-full text-sm">{entry.error}</p>}
         <Field label="Fecha del gasto" error={fieldError(create.error, "incurredOn") ?? errors.incurredOn?.message}>
           <DateInput
             data-testid="expense-incurredon"
