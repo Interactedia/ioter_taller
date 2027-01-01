@@ -6,7 +6,7 @@ import type { components } from "@/types/api-generated";
 
 export type Payment = components["schemas"]["PaymentDto"];
 export type CreatePaymentInput = components["schemas"]["CreatePaymentDto"] & {treasuryAccountId?:string};
-export type Expense = Omit<components["schemas"]["ExpenseDto"],"paymentStatus"> & {paymentStatus:"PENDING"|"PARTIAL"|"PAID";payableId:string|null;outstanding:string};
+export type Expense = Omit<components["schemas"]["ExpenseDto"],"paymentStatus"> & {receiptType?:"INVOICE"|"TICKET"|"NONE"|null;paymentStatus:"PENDING"|"PARTIAL"|"PAID";payableId:string|null;outstanding:string};
 export type ExpenseList = Omit<components["schemas"]["ExpenseListResponseDto"],"items"> & {items:Expense[]};
 export type CreateExpenseInput = components["schemas"]["CreateExpenseDto"] & {treasuryAccountId?:string;dueDate?:string};
 export type Supplier = components["schemas"]["SupplierDto"];

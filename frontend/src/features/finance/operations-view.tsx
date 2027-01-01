@@ -1,4 +1,5 @@
 "use client";
+import {receipts} from "./expense-entry";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -69,6 +70,7 @@ const labels: Record<string, string> = {
   MIXED: "Mixto",
 };
 type Row = {
+  receipts?: {id:string; originalName:string;paymentApplicationId:string|null}[];
   id: string;
   name?: string;
   description?: string;
@@ -145,6 +147,7 @@ const columns: Record<string, Record<string, string>> = {
     description: "Concepto",
     netAmount: "Neto",
     taxAmount: "IVA",
+    receiptType:"Comprobante",
     operatingCost: "Costo",
   },
   recurring: {
@@ -245,6 +248,7 @@ const totals: Record<string, Record<string, string>> = {
 function cell(row: Row, k: string) {
   const v = row[k];
   if (v == null) return "—";
+  if(k==="receiptType")return receipts[v as keyof typeof receipts]??"—";
   if (k === "percentage") return String(v) + " %";
   if (k === "account") return row.account?.name ?? "—";
   if (typeof v === "boolean") return v ? "Sí" : "No";
@@ -550,6 +554,10 @@ export function OperationsView({ user }: { user: MeUser }) {
                             {Object.keys(columns[view]).map((k) => (
                               <td key={k} className="whitespace-nowrap p-2 tabular-nums">
                                 {cell(r, k)}
+                                {k === "receiptType" && r.receipts?.filter(f=>!f.paymentApplicationId).map(f=>(
+                                  <a key={f.id} className="block underline" download={f.originalName}
+                                    href={`/api/general-expenses/${r.id}/receipts/${f.id}`}>{f.originalName}</a>
+                                ))}
                                 {k === "status" && r.overdue && (
                                   <span className="text-red-700"> · Vencido</span>
                                 )}

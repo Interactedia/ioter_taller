@@ -27,7 +27,7 @@ export async function GET(_request: NextRequest, ctx: Ctx): Promise<Response> {
     const filename = originalName.replace(/"/g, "");
     const headers = new Headers({
       "content-type": contentType,
-      "content-disposition": `inline; filename="${filename}"`,
+      "content-disposition": `${contentType.includes("xml") ? "attachment" : "inline"}; filename="${filename}"`,
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
     });

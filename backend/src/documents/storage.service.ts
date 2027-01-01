@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Client } from 'minio';
 import { AppException } from '../common/errors';
@@ -80,19 +81,22 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Valida tamano, vacio, firma binaria y coincide con el MIME declarado. Devuelve el buffer leido. */
-  validateFile(file: { originalname: string; mimetype: string; buffer: Buffer; size: number }): ValidatedFile {
+  validateFile(file: { originalname: string; mimetype: string; buffer: Buffer; size: number }, expense = false): ValidatedFile {
     if (!file.buffer || file.buffer.length === 0) {
       throw AppException.badRequest('DOCUMENT_EMPTY', 'El archivo esta vacio');
     }
     if (file.size > MAX_SIZE_BYTES) {
       throw AppException.badRequest('DOCUMENT_TOO_LARGE', 'El archivo excede el maximo de 25 MiB');
     }
-    const signature = SIGNATURES.find((s) => s.magic(file.buffer));
+    const xml = expense && /\.xml$/i.test(file.originalname);
+    const signature = xml
+      ? (isInvoice(file.buffer) ? { contentType:'application/xml', ext:'xml' } : undefined)
+      : SIGNATURES.find((s) => s.magic(file.buffer));
     if (!signature) {
       throw AppException.badRequest('DOCUMENT_TYPE_INVALID', 'Tipo de archivo no permitido o firma no reconocida');
     }
     // Tipos genericos se aceptan (el contenido manda); un MIME concreto que difiere de la firma se rechaza.
-    const declared = file.mimetype ?? '';
+    const declared = xml && file.mimetype === 'text/xml' ? 'application/xml' : file.mimetype ?? '';
     const generic = ['application/octet-stream', 'binary/octet-stream', ''].includes(declared);
     if (declared && !generic && declared !== signature.contentType) {
       throw AppException.badRequest(
@@ -153,4 +157,20 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
       return false;
     }
   }
+}
+
+// Validate the envelope only. Never resolve entities, render XML or claim SAT validation.
+function isInvoice(bytes: Buffer): boolean {
+  try {
+    const text = new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+      .trim().replace(/^<\?xml\s+[^?]*\?>\s*/, '');
+    if (/<[!?]|[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) return false;
+    const root = /^<((?:[\w.-]+:)?Comprobante)\s([^>]*)>/.exec(text);
+    if (!root) return false;
+    const prefix = root[1].slice(0,-'Comprobante'.length).replace(/:$/, '');
+    const namespace = prefix ? 'xmlns:' + prefix : 'xmlns';
+    const attrs = [...root[2].matchAll(/([^\s=]+)\s*=\s*(["'])(.*?)\2/g)];
+    return attrs.some(([,key,,value]) => key === namespace && /^http:\/\/www\.sat\.gob\.mx\/cfd\/[34]$/.test(value))
+      && XMLValidator.validate(text) === true;
+  } catch { return false; }
 }

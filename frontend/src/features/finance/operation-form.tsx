@@ -1,4 +1,5 @@
 "use client";
+import {useExpenseEntry} from "./expense-entry";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { request, ApiError } from "@/lib/api/browser";
@@ -142,6 +143,9 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
   const [dates, setDates] = useState<Record<string, string>>({});
   const lock = useRef(false),
     retry = useRef({ payload: "", key: "" });
+  const entry=useExpenseEntry();
+  const retryFiles=entry.recovery(()=>close(true));
+  if(retryFiles)return retryFiles;
   const fields = forms[a.op].filter((f) => a.op !== "recurring" || mode === "fixed" || !sums.includes(f));
   return (
     <Panel title={a.title} description={a.context}>
@@ -153,6 +157,7 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
           const form = new FormData(e.currentTarget);
           const input: Record<string, unknown> = { ...a.fixed };
           for (const [key, label, type = "text"] of fields) {
+            if(a.op==="general" && sums.some(f=>f[0]===key))continue;
             const val = (
               type.startsWith("date")
                 ? (dates[key] ?? (type === "date" ? today() : ""))
@@ -171,6 +176,7 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
                     ? val === "true"
                     : val;
           }
+          if(a.op==="general"){if(!entry.input){setError(entry.error);return} Object.assign(input,entry.input)}
           if (a.op === "general" && Boolean(input.paidOn) !== Boolean(input.treasuryAccountId)) {
             setError("Indica cuenta y fecha de pago juntas o deja ambas vacías.");
             return;
@@ -223,7 +229,7 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
           setBusy(true);
           setError("");
           try {
-            await request(
+            const saved=await request<{id:string}>(
               "/api/finance/" + op + (a.target ? "?id=" + a.target + (a.sub ? "&op=" + a.sub : "") : ""),
               { method: "POST", body: JSON.stringify(input) },
             );
@@ -239,6 +245,7 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
                   "projects",
                 ].includes(String(q.queryKey[0])),
             });
+            if(op==="general" && !await entry.attach(saved.id))return;
             close(true);
           } catch (err) {
             setError(
@@ -253,6 +260,7 @@ export function OperationForm({ action: a, close }: { action: Action; close: (sa
         }}
       >
         {fields.map(([key, label, type = "text", initial]) => {
+          if(a.op==="general" && sums.some(f=>f[0]===key))return key==="netAmount"?<div key={key} className="col-span-full">{entry.fields}</div>:null;
           const kind = type.replace("?", ""),
             required = !type.endsWith("?");
           const cls = "mt-1 block min-h-11 w-full rounded-md border border-border bg-white px-2 text-sm";

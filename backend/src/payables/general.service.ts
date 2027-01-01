@@ -118,6 +118,7 @@ export class GeneralService {
         paidOn,
         treasuryAccountId,
         payment,
+        ...(dto.receiptType ? [dto.receiptType] : []),
       ]),
     );
     const replay = async () => {
@@ -139,6 +140,7 @@ export class GeneralService {
           categoryId,
           supplierId,
           description,
+          receiptType: dto.receiptType,
           reference,
           incurredOn: new Date(incurredOn),
           netAmount,
@@ -212,7 +214,7 @@ export class GeneralService {
   ) {
     if (!file) throw AppException.badRequest('FILE_REQUIRED', 'Falta el comprobante.');
     this.storage.assertReachable();
-    const { buffer, ext, contentType, sizeBytes } = this.storage.validateFile(file);
+    const { buffer, ext, contentType, sizeBytes } = this.storage.validateFile(file, !paymentApplicationId);
     const id = randomUUID(),
       objectKey = 'general-expenses/' + generalExpenseId + '/' + id + '.' + ext;
     await this.db.$transaction(async (tx) => {

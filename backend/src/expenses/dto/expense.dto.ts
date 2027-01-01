@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsDateString, ValidateIf,
+  IsIn, IsDateString, ValidateIf,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,6 +13,11 @@ const MONEY_PATTERN = '^\\d+(\\.\\d{1,2})?$';
 const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 
 export class CreateExpenseDto {
+  @ApiPropertyOptional({ enum: ['INVOICE','TICKET','NONE'] })
+  @ValidateIf((_,v) => v !== undefined)
+  @IsIn(['INVOICE','TICKET','NONE'])
+  receiptType?: string;
+
   @ApiPropertyOptional({ format: 'date', description: 'Vencimiento. Genera una obligación si queda saldo.' })
   @ValidateIf((_, v) => v !== undefined)
   @Matches(DATE_PATTERN)
@@ -167,6 +172,7 @@ export class ExpenseDto {
 
   @ApiProperty({ nullable: true, type: String })
   reference: string | null;
+  @ApiProperty({type:String, nullable:true, enum:['INVOICE','TICKET','NONE']}) receiptType: string | null;
 
   @ApiProperty({ format: 'uuid' })
   clientRequestId: string;

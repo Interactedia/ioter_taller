@@ -40,6 +40,7 @@ export class GeneralView {
   @ApiProperty() categoryId: string;
   @ApiProperty({ type: String, nullable: true }) supplierId: string | null;
   @ApiProperty({ type: String, nullable: true }) reference: string | null;
+  @ApiProperty({type:String, nullable:true, enum:['INVOICE','TICKET','NONE']}) receiptType: string | null;
   @ApiProperty() description: string;
   @ApiProperty() netAmount: string;
   @ApiProperty() taxAmount: string;

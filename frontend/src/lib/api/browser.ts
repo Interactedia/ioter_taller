@@ -19,7 +19,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     const csrf = await loadCsrfToken();
     if (csrf) headers.set("x-ioter-csrf", csrf);
   }
-  if (init.body) headers.set("content-type", "application/json");
+  if (init.body && !(init.body instanceof FormData)) headers.set("content-type", "application/json");
 
   const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
   if (!response.ok) throw await errorFrom(response);
@@ -114,7 +114,7 @@ export const browserApi = {
       request<unknown>(`/api/payments/${id}/void`, { method: "POST", body: JSON.stringify(input) }),
     listExpenses: (projectId: string) => request<unknown>(`/api/projects/${projectId}/expenses`),
     createExpense: (projectId: string, input: unknown) =>
-      request<unknown>(`/api/projects/${projectId}/expenses`, { method: "POST", body: JSON.stringify(input) }),
+      request<{id:string}>(`/api/projects/${projectId}/expenses`, { method: "POST", body: JSON.stringify(input) }),
     markExpensePaid: (id: string, input: { paidOn: string; clientRequestId?:string; treasuryAccountId?: string }) =>
       request<unknown>(`/api/expenses/${id}`, { method: "POST", body: JSON.stringify(input) }),
     voidExpense: (id: string, input: { reason: string }) =>

@@ -431,6 +431,7 @@ model Supplier {
 }
 
 model Expense {
+  receiptType String? @map("receipt_type") @db.VarChar(12)
   costRules CostRule[]
   vatClassifications VatPurchaseClassification[]
   payable Payable?
@@ -630,6 +631,7 @@ model PaymentApplication {
 }
 
 model GeneralExpense {
+  receiptType String? @map("receipt_type") @db.VarChar(12)
   costRules CostRule[]
   vatClassifications VatPurchaseClassification[]
   occurrence ExpenseOccurrence?

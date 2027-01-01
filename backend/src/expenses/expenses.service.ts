@@ -42,8 +42,8 @@ function requestHashOf(projectId: string, dto: CreateExpenseDto): string {
     dto.paidOn?.slice(0, 10) ?? '',
     dto.reference?.trim() ?? '',
   ];
-  if (!dto.dueDate && !dto.treasuryAccountId && !dto.initialPayment) return sha256(normalized.join('|'));
-  return sha256(JSON.stringify(['v2', ...normalized, dto.dueDate, dto.treasuryAccountId?.toLowerCase(),
+  if (!dto.receiptType && !dto.dueDate && !dto.treasuryAccountId && !dto.initialPayment) return sha256(normalized.join('|'));
+  return sha256(JSON.stringify([...(dto.receiptType ? ['v3',dto.receiptType] : ['v2']), ...normalized, dto.dueDate, dto.treasuryAccountId?.toLowerCase(),
     dto.initialPayment && new Prisma.Decimal(dto.initialPayment).toFixed(2)]));
 }
 
@@ -92,6 +92,7 @@ export class ExpensesService {
       outstanding: expense.voidedAt ? '0.00' : gross.minus(paid).toFixed(2),
       paidRecordedBy: expense.paidRecordedBy,
       paidRecordedAt: expense.paidRecordedAt,
+      receiptType: expense.receiptType,
       reference: expense.reference,
       clientRequestId: expense.clientRequestId,
       createdBy: expense.createdBy,
@@ -239,6 +240,7 @@ export class ExpensesService {
             paidOn: legacyPaid ? new Date(`${dayOf(dto.paidOn!)}T00:00:00.000Z`) : null,
             paidRecordedBy: legacyPaid ? actorId : null,
             paidRecordedAt: legacyPaid ? new Date() : null,
+            receiptType: dto.receiptType,
             reference: dto.reference?.trim() || null,
             clientRequestId: dto.clientRequestId,
             requestHash: hash,
